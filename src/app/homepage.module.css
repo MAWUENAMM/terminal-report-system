@@ -119,3 +119,9 @@
   .feature,.step,.security,.finalCta {animation: homeReveal linear both;animation-timeline:view();animation-range:entry 0% entry 35%;}
  }
 }
+
+/* High-resolution homepage imagery, pre-optimized in WebP. */
+.heroPhoto img { object-position:62% 45%; }
+.featurePhoto { margin:0; position:relative; border-radius:16px; overflow:hidden; background:#e0e9df; }
+.featurePhoto img { width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; display:block; }
+.featurePhoto figcaption { position:absolute; right:8px; bottom:8px; font-size:10px; background:#ffffffeb; color:#385447; padding:4px 8px; border-radius:30px; }
