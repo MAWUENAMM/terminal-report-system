@@ -27,6 +27,15 @@ const questions = [
   ["Can different staff have different access?","Yes. Staff roles determine which school records and operations are available to each authorised user."],
 ];
 function Brand(){return <Link href="/" className={s.brand}><span className={s.brandMark}><GraduationCap size={24}/></span><span>EduReport<span style={{color:"#80b693"}}>.</span></span></Link>;}
+function HomeHeroPhoto(){
+  const [fallback,setFallback]=useState(false);
+  return <Image src={fallback?"/hero-students.jpg":"/edureport-home-hero.webp"} alt="Illustrative Ghanaian classroom scene" fill priority unoptimized={!fallback} onError={()=>setFallback(true)} sizes="(max-width: 760px) 100vw, 50vw"/>;
+}
+function HomeFeaturePhoto({src,alt}:{src:string;alt:string}){
+  const [unavailable,setUnavailable]=useState(false);
+  if(unavailable)return null;
+  return <figure className={s.featurePhoto}><Image src={src} alt={alt} width={1672} height={941} unoptimized onError={()=>setUnavailable(true)}/><figcaption>Illustrative imagery</figcaption></figure>;
+}
 function Metrics({items}:{items:string[][]}){return <div className={s.miniStats}>{items.map(([label,value])=><div key={label}><span className={s.micro}>{label}</span><strong>{value}</strong></div>)}</div>;}
 function VisualRows({rows}:{rows:string[][]}){return <>{rows.map(([label,value])=><div className={s.visualRow} key={label}><span>{label}</span><strong>{value}</strong></div>)}</>;}
 export default function HomePage(){
@@ -67,7 +76,7 @@ export default function HomePage(){
           <div className={s.trust}><span><ShieldCheck size={16}/> Role-based access</span><span><FileText size={16}/> Print-ready reports</span><span><School size={16}/> Made for schools</span></div>
         </div>
         <div className={s.heroArt+" "+s.reveal}>
-          <div className={s.heroPhoto}><Image src="/hero-students.jpg" alt="Ghanaian school learners" fill priority sizes="(max-width: 760px) 100vw, 50vw"/></div>
+          <div className={s.heroPhoto}><HomeHeroPhoto/></div>
           <div className={s.photoLabel}><span className={s.dot}/> Education, connected.</div>
           <div className={s.reportFloat}>
             <div className={s.reportHeading}><span className={s.miniMark}><FileText size={19}/></span><div><strong>Terminal report</strong><small>Illustrative school report</small></div></div>
@@ -83,7 +92,7 @@ export default function HomePage(){
 
     <section id="platform" className={s.section}><div className={s.shell}>
       <div className={s.heading}><span className={s.kicker}>The EduReport platform</span><h2>One system.<br/>A better school day.</h2><p>Bring the academic, administrative and financial sides of your school together, with tools built for the way your staff actually work.</p></div>
-      <div className={s.featureGrid}>{features.map(f=><article key={f.label} className={s.feature}><div><span className={s.kicker}>{f.label}</span><h3>{f.title}</h3><p>{f.description}</p></div><div className={s.featureVisual}><div className={s.reportHeading}><span className={s.miniMark}><f.icon size={19}/></span><span className={s.tag}>Illustrative preview</span></div><VisualRows rows={f.rows}/></div></article>)}</div>
+      <div className={s.featureGrid}>{features.map(f=><article key={f.label} className={s.feature}><div><span className={s.kicker}>{f.label}</span><h3>{f.title}</h3><p>{f.description}</p></div>{f.label.startsWith("01")&&<HomeFeaturePhoto src="/edureport-home-administration.webp" alt="Illustrative school administrator working on a laptop"/>}{f.label.startsWith("02")&&<HomeFeaturePhoto src="/edureport-home-finance.webp" alt="Illustrative parent receiving a school payment receipt"/>}<div className={s.featureVisual}><div className={s.reportHeading}><span className={s.miniMark}><f.icon size={19}/></span><span className={s.tag}>Illustrative preview</span></div><VisualRows rows={f.rows}/></div></article>)}</div>
     </div></section>
 
     <section id="reports" className={s.section+" "+s.dark}><div className={s.shell+" "+s.productGrid}>
