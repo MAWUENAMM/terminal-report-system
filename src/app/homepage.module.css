@@ -112,3 +112,10 @@
 @media(max-width:760px){.shell{width:calc(100% - 32px)}.navInner{min-height:67px}.links,.actions{display:none}.mobileToggle{display:grid;place-items:center;width:42px;height:42px;background:#f3f6f0;border-radius:12px}.mobileLinks{display:grid;gap:14px;padding:8px 0 20px;font-size:15px;font-weight:650}.mobileLinks .pill{width:fit-content}.hero{padding-top:43px}.heroGrid,.productGrid,.security,.faq{grid-template-columns:1fr}.hero h1{font-size:clamp(45px,11vw,65px)}.heroArt{min-height:405px;border-radius:22px}.successFloat{bottom:122px}.reportFloat{left:14px;bottom:14px;padding:15px}.photoLabel{top:14px;left:14px}.section{padding:65px 0}.featureGrid,.steps{grid-template-columns:1fr}.feature{min-height:300px}.stats{padding:22px 0}.stat{padding:8px 12px}.stat span{font-size:11px;display:block;line-height:1.4}.security{padding:24px}.finalCta{padding:28px;align-items:flex-start;flex-direction:column}.footer{margin-top:50px}.footerGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.footerGrid>div:first-child{grid-column:1/-1}.mock{padding:15px}.mockHead h3{font-size:17px}.mockTable .visualRow{font-size:12px}}
 @media(max-width:380px){.heroArt{min-height:370px}.reportFloat{width:87%}.successFloat{display:none}.pill{padding:13px 18px}.miniStats strong{font-size:17px}.stat{padding:8px}.brand{font-size:21px}}
 @media(prefers-reduced-motion:reduce){.reveal,.reportFloat,.successFloat{animation:none}.pill,.feature,.tab{transition:none}}
+
+/* Progressive scroll reveals: no JS hiding or dependency on animation support. */
+@supports (animation-timeline: view()) {
+ @media (prefers-reduced-motion: no-preference) {
+  .feature,.step,.security,.finalCta {animation: homeReveal linear both;animation-timeline:view();animation-range:entry 0% entry 35%;}
+ }
+}
