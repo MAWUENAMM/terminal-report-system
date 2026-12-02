@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Footer } from "@/components/public-layout";
@@ -20,7 +19,8 @@ import {
   Users,
 } from "lucide-react";
 
-const HERO_IMG = "/hero-students.jpg";
+import { Snowfall, FestiveLights, ChristmasScene } from "./christmas-decor";
+import festive from "./christmas-home.module.css";
 
 function useCountUp(target: number, duration = 1200) {
   const [value, setValue] = useState(0);
@@ -84,22 +84,11 @@ export default function HomePage() {
   const schools = useCountUp(stats?.schools || 0);
 
   return (
-    <main className="min-h-screen overflow-x-hidden bg-white text-[var(--ink)]">
-      <div className="kente-bar" />
-
-      <section className="relative isolate overflow-hidden bg-[#071a14]">
-        <div className="absolute inset-0 -z-20">
-          <Image
-            src={HERO_IMG}
-            fill
-            priority
-            sizes="100vw"
-            alt="Ghanaian basic school students"
-            className="object-cover object-center"
-          />
-        </div>
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(3,20,14,.84)_0%,rgba(3,20,14,.70)_42%,rgba(3,20,14,.42)_68%,rgba(3,20,14,.20)_100%)]" />
-
+    <main className={festive.home+" min-h-screen overflow-x-hidden"}>
+      <Snowfall />
+      <div className={festive.banner}><span aria-hidden="true">✦</span> Season's greetings to our schools, teachers and families <span aria-hidden="true">✦</span></div>
+      <section className={festive.hero}>
+        <FestiveLights />
         <header className="border-b border-white/10">
           <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 lg:px-8">
             <Link href="/" className="flex items-center gap-3 text-white">
@@ -126,16 +115,11 @@ export default function HomePage() {
           </div>
         </header>
 
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 py-16 lg:grid-cols-[1fr_.95fr] lg:items-center lg:px-8 lg:py-20 xl:py-24">
+        <div className="mx-auto grid max-w-7xl gap-5 px-5 py-12 lg:grid-cols-[1fr_.95fr] lg:items-center lg:px-8 lg:py-14 xl:py-16">
           <div className="max-w-2xl">
-            <div className="inline-flex items-center rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-100">
-              Built for Ghanaian basic schools
-            </div>
-
-            <h1 className="mt-6 max-w-2xl text-4xl font-extrabold leading-[1.08] tracking-[-0.04em] text-white sm:text-5xl lg:text-[3.7rem]">
-              One professional system for
-              <span className="block text-[var(--g-gold)]">student records and terminal reports.</span>
-            </h1>
+            <span className={festive.seasonLabel}><span aria-hidden="true">✦</span> Christmas edition · December 2026</span>
+            <h1 className={festive.greeting}>Merry Christmas <em>from EduReport.</em></h1>
+            <h2 className={festive.heroSub}>One professional system for student records and terminal reports.</h2>
 
             <p className="mt-6 max-w-xl text-base leading-7 text-white/80 sm:text-lg sm:leading-8">
               Manage learner profiles, scores, attendance, remarks and school-branded report cards in one secure workspace built around the way basic schools work.
@@ -167,68 +151,14 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="hidden lg:block">
-            <div className="mx-auto max-w-[560px] rounded-[30px] border border-white/15 bg-white p-6 shadow-2xl shadow-black/35">
-              <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-4">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-700">School-branded output</p>
-                  <h2 className="mt-1 text-xl font-extrabold tracking-tight text-slate-950">TERMINAL REPORT CARD</h2>
-                  <p className="mt-1 text-xs text-slate-500">Profile → verified results → final PDF</p>
-                </div>
-                <div className="grid h-12 w-12 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
-                  <School size={24} strokeWidth={1.8} />
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-4 gap-2">
-                {[
-                  ["Average", "82.0%"],
-                  ["Grade", "A"],
-                  ["Position", "3 / 28"],
-                  ["Attendance", "58 / 60"],
-                ].map(([label, value]) => (
-                  <div key={label} className="rounded-xl bg-slate-50 px-3 py-3">
-                    <p className="text-[9px] font-bold uppercase tracking-wide text-slate-400">{label}</p>
-                    <p className="mt-1 font-sans text-sm font-bold text-slate-950">{value}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="relative mt-4 overflow-hidden rounded-2xl border border-slate-200">
-                <div className="pointer-events-none absolute inset-0 grid place-items-center text-7xl font-black text-emerald-800/[0.04]">
-                  ER
-                </div>
-                <div className="grid grid-cols-[1.6fr_.65fr_.65fr_.65fr_1fr] bg-slate-900 px-3 py-2 text-[9px] font-bold uppercase tracking-wider text-white">
-                  <span>Subject</span><span>SBA</span><span>Exam</span><span>Total</span><span>Remark</span>
-                </div>
-                {[
-                  ["English Language", "39", "43", "82", "HIGHEST"],
-                  ["Mathematics", "35", "38", "73", "HIGHER"],
-                  ["Science", "31", "31", "62", "HIGH AVERAGE"],
-                  ["Social Studies", "42", "44", "86", "HIGHEST"],
-                ].map((row) => (
-                  <div key={row[0]} className="grid grid-cols-[1.6fr_.65fr_.65fr_.65fr_1fr] border-t border-slate-100 px-3 py-2.5 text-[10px] text-slate-600">
-                    <span className="font-semibold text-slate-800">{row[0]}</span>
-                    <span>{row[1]}</span>
-                    <span>{row[2]}</span>
-                    <span className="font-bold text-red-600">{row[3]}</span>
-                    <span className="font-semibold text-slate-700">{row[4]}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-4 flex items-center justify-between rounded-xl bg-emerald-50 px-4 py-3">
-                <span className="text-xs font-semibold text-emerald-900">
-                  Automatic performance remarks + teacher remarks
-                </span>
-                <CheckCircle2 size={17} className="text-emerald-700" />
-              </div>
-            </div>
+          <div className={festive.sceneWrap}>
+            <ChristmasScene />
+            <p className={festive.sceneNote}>Joy · Learning · Togetherness</p>
           </div>
         </div>
       </section>
 
-      <section className="border-b border-slate-200 bg-white">
+      <section className={festive.stats+" border-b"}>
         <div className="mx-auto grid max-w-7xl gap-0 px-5 sm:grid-cols-3 lg:px-8">
           {[
             [learners, "Learners managed"],
@@ -250,7 +180,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="platform" className="bg-[#fbfcfa] py-20 lg:py-24">
+      <section id="platform" className={festive.platform+" py-20 lg:py-24"}>
         <div className="mx-auto max-w-7xl px-5 lg:px-8">
           <div className="mx-auto max-w-3xl text-center">
             <p className="eyebrow">Complete school reporting workflow</p>
@@ -286,7 +216,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="workflow" className="border-y border-slate-200 bg-white py-20 lg:py-24">
+      <section id="workflow" className={festive.workflow+" border-y py-20 lg:py-24"}>
         <div className="mx-auto max-w-7xl px-5 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-[.75fr_1.25fr] lg:items-start">
             <div>
@@ -317,7 +247,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="reports" className="bg-[#fbfcfa] py-20 lg:py-24">
+      <section id="reports" className={festive.reports+" py-20 lg:py-24"}>
         <div className="mx-auto grid max-w-7xl gap-10 px-5 lg:grid-cols-2 lg:items-center lg:px-8">
           <div>
             <p className="eyebrow">Professional report output</p>
@@ -345,7 +275,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div className="rounded-[28px] bg-[#102033] p-7 text-white shadow-xl sm:p-9">
+          <div className={festive.reportPanel+" rounded-[28px] p-7 text-white sm:p-9"}>
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--g-gold)]">
               Built for everyday school administration
             </p>
@@ -376,7 +306,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="bg-[var(--g-green)] py-14 lg:py-16">
+      <section className={festive.cta+" py-14 lg:py-16"}>
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-7 px-5 md:flex-row md:items-center lg:px-8">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--g-gold)]">
@@ -393,6 +323,10 @@ export default function HomePage() {
         </div>
       </section>
 
+      <div className={festive.wish}>
+        <strong>Merry Christmas &amp; a prosperous New Year!</strong>
+        <p>May this season bring joy to every classroom, peace to every home and renewed hope for the year ahead. Thank you to our schools and educators.</p>
+      </div>
       <Footer />
     </main>
   );

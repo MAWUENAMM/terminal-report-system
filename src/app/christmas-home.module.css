@@ -1,0 +1,59 @@
+/* Seasonal presentation only. No global or dashboard selectors. */
+.home {
+  --g-gold:#efcc86; --g-green:#12593e; --g-red:#a63242;
+  --cream:#faf4e9; --muted:#53675d; --ink:#132d23;
+  position:relative; isolation:isolate; background:#faf4e9;
+}
+.banner { background:#792337; color:#fff4df; text-align:center; padding:10px 18px; font-size:12px; font-weight:650; letter-spacing:.04em; display:flex; align-items:center; justify-content:center; gap:10px; }
+.banner svg { flex-shrink:0; color:#f0d28f; }
+.hero { position:relative; isolation:isolate; overflow:hidden; background:radial-gradient(ellipse at 78% 45%,#215f48 0%,#0e3d30 36%,#07271f 78%); color:#fffaf0; }
+.hero::before { content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(circle at 16% 30%,#c8a3670b,transparent 45%),repeating-linear-gradient(120deg,transparent 0 48px,#fff2d004 48px 49px); pointer-events:none; }
+.hero header { border-bottom-color:#e6cc8a35; }
+.hero header :global(.btn-gold),.home :global(.btn-gold) { background:#f0cf8e;color:#203126;box-shadow:0 5px 18px #130c0717; }
+.hero :global(.btn-outline-light),.cta :global(.btn-outline-light) { border-color:#fff0cf70; }
+.hero :global(.btn-gold):hover,.home :global(.btn-gold):hover {background:#ffe0a1;}
+.lights {display:flex;justify-content:space-around;gap:10px;position:relative;height:24px;margin:0 0 -12px;pointer-events:none;z-index:2;}
+.lights::before{content:"";position:absolute;top:0;left:0;right:0;height:9px;border-bottom:1px solid #c2ae7480;border-radius:0 0 50% 50%;}
+.lights i{position:relative;display:block;top:6px;width:8px;height:13px;border-radius:40% 40% 55% 55%;background:var(--bulb);box-shadow:0 0 11px 2px var(--bulb);animation:bulbGlow 4.5s ease-in-out infinite alternate;animation-delay:calc(var(--i)*-.23s);}
+.lights i::before{content:"";position:absolute;width:6px;height:4px;top:-4px;left:1px;background:#b1a377;border-radius:1px;}
+.greeting { font-family:"Newsreader",Georgia,serif;font-size:clamp(50px,6.3vw,94px);font-weight:500;line-height:.96;letter-spacing:-.045em;margin:24px 0 18px;color:#fff8e5;text-wrap:balance; }
+.greeting em { display:block;color:#f0cc82;font-style:italic; }
+.heroSub { color:#f4e8ce; font-size:clamp(18px,2vw,25px);font-weight:650;line-height:1.3;max-width:540px; }
+.seasonLabel { color:#f3d894;border:1px solid #e8c67c66;border-radius:100px;display:inline-flex;align-items:center;gap:8px;padding:8px 13px;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.12em; }
+.sceneWrap { position:relative;display:grid;place-items:center;min-width:0; }
+.scene {width:100%;max-width:620px;height:auto;overflow:visible;filter:drop-shadow(0 24px 35px #021b1470);}
+.sceneNote {text-align:center;color:#f3dfb4;font-size:12px;letter-spacing:.16em;text-transform:uppercase;margin-top:-12px;padding-bottom:12px;}
+.twinkle {animation:twinkle 3s ease-in-out infinite alternate;}
+.snowfall {position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden;}
+.snowfall span {position:absolute;left:var(--x);top:-12px;width:var(--size);height:var(--size);background:#fff;border-radius:50%;box-shadow:0 0 2px 1px #8aafa742;opacity:var(--alpha);animation:snowFall var(--duration) linear var(--delay) infinite;}
+.snowfall[data-paused="true"] {display:none;}
+.snowControl {position:fixed;bottom:18px;right:18px;z-index:31;display:flex;align-items:center;gap:7px;background:#0d3e31;color:#fff7e5;border:1px solid #b6d1b8;border-radius:99px;padding:9px 13px;box-shadow:0 5px 25px #07342729;font-size:12px;font-weight:650;}
+.snowControl:focus-visible {outline:3px solid #bb8038;outline-offset:4px;}
+.stats {background:linear-gradient(90deg,#f9eddb,#fff9ec,#f9eddb);border-bottom:1px solid #e0cead;}
+.stats :global(.text-slate-950){color:#812d3c;}
+.stats :global(.text-slate-400){color:#5d675d;}
+.platform,.reports {position:relative;background:#f8f2e6;overflow:hidden;}
+.platform::before,.reports::before {content:"✦";position:absolute;top:30px;right:4%;font-size:100px;color:#ac854c18;pointer-events:none;line-height:1;}
+.home :global(.eyebrow) {color:#9b3544;}
+.platform article {position:relative;border:1px solid #e0d3ba;background:#fffdf7;overflow:hidden;box-shadow:0 6px 20px #6b44290b;transition:transform .25s,border-color .25s;}
+.platform article:hover {transform:translateY(-3px);border-color:#c6a56b;}
+.platform article::after {content:"✦";color:#a7793c;position:absolute;right:17px;top:16px;font-size:18px;opacity:.7;}
+.platform article:nth-child(2n) > div:first-child {background:#f6e6e5;color:#963b48;}
+.workflow {background:#edf3e9;border-color:#d5dfcf;}
+.workflow :global(.bg-slate-50){background:#fcfff9;border-color:#d4dfcb;}
+.workflow :global(.text-emerald-700){color:#a03243;}
+.reports :global(.bg-white){background:#fffcf6;border-color:#e1d2ba;}
+.reportPanel {background:linear-gradient(125deg,#681e31,#94394a);border:1px solid #c5846c;box-shadow:0 15px 38px #65233425;}
+.cta {position:relative;background:linear-gradient(110deg,#103f31,#1a6247);overflow:hidden;}
+.cta::before,.cta::after {content:"✧";color:#eac77b36;position:absolute;font-size:130px;pointer-events:none;line-height:1;}
+.cta::before {left:2%;top:-31px;}.cta::after{right:2%;bottom:-45px;}
+.wish {background:#782b3a;color:#fff6e6;padding:36px 20px;text-align:center;border-top:1px solid #f1ca83;position:relative;}
+.wish strong {font-family:"Newsreader",Georgia,serif;font-size:clamp(28px,4vw,42px);font-weight:500;display:block;line-height:1.2;color:#ffe2a7;}
+.wish p {max-width:560px;margin:10px auto 0;line-height:1.65;font-size:14px;color:#fff4e1;}
+.home > footer {background:#f5ecdb;border-color:#d7c6a5;}
+.home > footer a:hover {color:#a03243;}
+@keyframes snowFall {0%{transform:translate3d(0,-10px,0)}100%{transform:translate3d(var(--drift),calc(100vh + 24px),0)}}
+@keyframes bulbGlow {from{opacity:.58}to{opacity:1}}
+@keyframes twinkle {from{opacity:.4}to{opacity:1}}
+@media(max-width:767px){.lights i:nth-child(2n){display:none}.scene{max-width:390px}.sceneNote{font-size:10px}.greeting{font-size:clamp(48px,11vw,72px)}.snowfall span:nth-child(n+25){display:none}.snowControl{bottom:12px;right:12px;}.banner{font-size:11px}.wish{padding:30px 18px}}
+@media(prefers-reduced-motion:reduce){.snowfall,.snowControl{display:none}.twinkle,.lights i{animation:none!important}.platform article{transition:none}}
