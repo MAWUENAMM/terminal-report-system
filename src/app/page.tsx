@@ -117,7 +117,7 @@ export default function HomePage() {
 
         <div className="mx-auto grid max-w-7xl gap-5 px-5 py-12 lg:grid-cols-[1fr_.95fr] lg:items-center lg:px-8 lg:py-14 xl:py-16">
           <div className="max-w-2xl">
-            <span className={festive.seasonLabel}><span aria-hidden="true">✦</span> Christmas edition · December 2026</span>
+            <span className={festive.seasonLabel}><span aria-hidden="true">✦</span> Built for Ghanaian basic schools</span>
             <h1 className={festive.greeting}>Merry Christmas <em>from EduReport.</em></h1>
             <h2 className={festive.heroSub}>One professional system for student records and terminal reports.</h2>
 

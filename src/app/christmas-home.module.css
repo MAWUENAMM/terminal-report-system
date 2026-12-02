@@ -57,3 +57,34 @@
 @keyframes twinkle {from{opacity:.4}to{opacity:1}}
 @media(max-width:767px){.lights i:nth-child(2n){display:none}.scene{max-width:390px}.sceneNote{font-size:10px}.greeting{font-size:clamp(48px,11vw,72px)}.snowfall span:nth-child(n+25){display:none}.snowControl{bottom:12px;right:12px;}.banner{font-size:11px}.wish{padding:30px 18px}}
 @media(prefers-reduced-motion:reduce){.snowfall,.snowControl{display:none}.twinkle,.lights i{animation:none!important}.platform article{transition:none}}
+
+
+/* One roaming Christmas carriage, fixed to the visitor's viewport.
+   It never intercepts links, forms or pointer input. */
+.santaOverlay { position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:29; }
+.santaRoute { --ride-width:clamp(180px,25vw,345px); position:absolute; left:0; top:0; width:var(--ride-width); animation:santaJourney 42s linear infinite; will-change:transform; }
+.santaDirection { animation:santaFacing 42s steps(1,end) infinite; }
+.santaArtwork { display:block; width:100%; height:auto; overflow:visible; filter:drop-shadow(0 7px 8px #0b2a2455); }
+.santaBounce { animation:carriageBounce .65s ease-in-out infinite alternate; }
+.horseNearHind,.horseNearFore,.horseFarHind,.horseFarFore { transform-box:fill-box; transform-origin:50% 8%; animation:horseStride .65s ease-in-out infinite alternate; }
+.horseNearFore,.horseFarHind { animation-delay:-.65s; }
+.horseFarFore,.horseNearHind { animation-delay:-.12s; }
+.carriageWheel { animation:wheelSpin 1.1s linear infinite; transform-origin:0 0; }
+.santaSparkles { animation:santaShimmer 1.7s ease-in-out infinite alternate; }
+@keyframes santaJourney {
+  0% { transform:translate3d(calc(-1 * var(--ride-width) - 30px),65vh,0); }
+  12% { transform:translate3d(8vw,60vh,0); }
+  28% { transform:translate3d(58vw,70vh,0); }
+  45%,50% { transform:translate3d(calc(100vw + 35px),58vh,0); }
+  50.001% { transform:translate3d(calc(100vw + 35px),22vh,0); }
+  65% { transform:translate3d(63vw,14vh,0); }
+  80% { transform:translate3d(20vw,31vh,0); }
+  95%,100% { transform:translate3d(calc(-1 * var(--ride-width) - 30px),45vh,0); }
+}
+@keyframes santaFacing { 0% {transform:scaleX(1)} 50% {transform:scaleX(-1)} 100% {transform:scaleX(1)} }
+@keyframes carriageBounce {from{transform:translateY(-2px)}to{transform:translateY(2px)}}
+@keyframes horseStride {from{transform:rotate(-14deg)}to{transform:rotate(17deg)}}
+@keyframes wheelSpin {to{transform:rotate(360deg)}}
+@keyframes santaShimmer {from{opacity:.35}to{opacity:1}}
+@media(max-width:767px){.santaRoute{--ride-width:clamp(145px,48vw,210px)}}
+@media(prefers-reduced-motion:reduce){.santaOverlay{display:none}}
