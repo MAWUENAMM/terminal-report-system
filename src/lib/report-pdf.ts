@@ -250,6 +250,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     text(value, x + 3.5, y + 10.8, 14, "bold", index === 0 ? GREEN : NAVY);
   });
   if (!earlyYears) y += 17;
+  else y += 4; // Clear the learner information border above the child assessment heading.
 
   text(earlyYears ? "CHILD ASSESSMENT RECORD" : "ACADEMIC PERFORMANCE", margin, y + 1, 13, "bold", GREEN);
   setStroke(GOLD, 0.9);
@@ -285,7 +286,10 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   const remarkSize = 13;
   const remarkWidth = contentWidth - 48;
   const remarkHeight = (value: string) => Math.max(10, wrap(value, remarkWidth, remarkSize).length * remarkSize * mmPerPoint * 1.15 + 3);
-  const reserved = 2 + 33 + 5 + remarkValues.reduce((n,v)=>n+remarkHeight(v)+1,0) + (earlyYears ? 14 : 27) + 19;
+  // Reclaim the 4mm heading gap from unused space beneath the early-years development rows.
+  const infoHeight = earlyYears ? 24 : 28;
+  const infoGapAfter = 5;
+  const reserved = 2 + infoHeight + infoGapAfter + 5 + remarkValues.reduce((n,v)=>n+remarkHeight(v)+1,0) + (earlyYears ? 14 : 27) + 19;
   // Match the stricter room() boundary and allow 1mm for table rounding.
   const available = pageHeight - 18 - y - reserved;
   const pad = earlyYears ? 0.3 : 0.5;
@@ -322,8 +326,6 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   // 19 mm box placed the second Learner Development row outside its border,
   // on top of the following REMARKS heading. 28 mm reserves a full final
   // baseline plus comfortable bottom padding without overflowing A4.
-  const infoHeight = 28;
-  const infoGapAfter = 5;
   room(infoHeight + infoGapAfter);
   const attendanceWidth = 63;
   const developmentWidth = contentWidth - attendanceWidth - 4;
