@@ -286,8 +286,9 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   const remarkWidth = contentWidth - 48;
   const remarkHeight = (value: string) => Math.max(10, wrap(value, remarkWidth, remarkSize).length * remarkSize * mmPerPoint * 1.15 + 3);
   const reserved = 2 + 33 + 5 + remarkValues.reduce((n,v)=>n+remarkHeight(v)+1,0) + (earlyYears ? 14 : 27) + 19;
-  const available = pageHeight - 15 - y - reserved;
-  const pad = earlyYears ? 0.35 : 0.7;
+  // Match the stricter room() boundary and allow 1mm for table rounding.
+  const available = pageHeight - 18 - y - reserved;
+  const pad = earlyYears ? 0.3 : 0.5;
   const headerSize = 10.5;
   const rowHeight = (cells: string[], size: number, head = false) =>
     Math.max(...cells.map((cell, i) => wrap(cell, columns[i] - 2 * pad, size, head || i === 0 || (!earlyYears && (i === 3 || i === 4))).length)) * size * mmPerPoint * 1.15 + 2 * pad;
