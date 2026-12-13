@@ -76,3 +76,24 @@ test("Eleven-subject A4 report retains the same non-overlapping marked area", ()
   const body = doc.output();
   assert.ok(textBaselineY(body, "Attitude:") - textBaselineY(body, "REMARKS") > 26);
 });
+
+function fontAtText(pdf:string, label:string):number {
+  const token = "(" + label + ") Tj";
+  const index = pdf.indexOf(token);
+  assert.ok(index >= 0, "Missing " + label);
+  const fonts = [...pdf.slice(0,index).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)];
+  assert.ok(fonts.length, "No preceding font command");
+  return Number(fonts[fonts.length-1][1]);
+}
+test("nine-subject Grade 8 prints readable 13–14 point values, including teacher remarks",()=>{
+  const data=gradeEightData(nineSubjects);
+  data.remarks={id:"demo-remark",studentId:data.student.id,term:1,academicYear:"2026/2027",classTeacherRemark:"A promising student. Aim higher.",headteacherRemark:"Keep working hard."};
+  const doc=generateReportPDF(data,nineSubjects);
+  assert.equal(doc.getNumberOfPages(),1);
+  const pdf=doc.output();
+  for(const label of ["COMPUTING","74.7","HIGHER","A promising student. Aim higher.","76.6%"]) {
+    assert.ok(fontAtText(pdf,label)>=13, label + " must print at 13pt or larger");
+  }
+  assert.ok(pdf.includes("5 January 2027"));
+  assert.ok(textBaselineY(pdf,"CLASS TEACHER'S SIGNATURE") > textBaselineY(pdf,"THE ARK ACADEMY · 2026/2027 · Term 1 · Page 1 of 1")+12);
+});
