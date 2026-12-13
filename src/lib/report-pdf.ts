@@ -31,7 +31,6 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   const margin = 9;
   const contentWidth = pageWidth - margin * 2;
   const earlyYears = data.descriptiveMode ?? isEarlyYearsClass(data.class.name);
-  const compact = data.scores.length > 7;
   let y = 10;
 
   const {
@@ -112,9 +111,11 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     let size = start;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(size);
-    while (doc.getTextWidth(value) > maxWidth && size > min) {
-      size -= 0.5;
-      doc.setFontSize(size);
+    if (doc.getTextWidth(value) > maxWidth) {
+      size = Math.min(start, start * maxWidth / doc.getTextWidth(value));
+      // Retain the full string even for unusually long names and school details.
+      if (size >= min) size = Math.max(min, Math.floor(size * 10) / 10);
+      else size = Math.floor(size * 10) / 10;
     }
     return size;
   };
@@ -125,7 +126,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     if (!school.logoUrl?.startsWith("data:image")) return;
     try {
       doc.saveGraphicsState();
-      doc.setGState(new GState({ opacity: 0.135 }));
+      doc.setGState(new GState({ opacity: 0.09 }));
       doc.addImage(school.logoUrl, "PNG", pageWidth / 2 - 57, 91, 114, 114);
       doc.restoreGraphicsState();
     } catch {
@@ -152,44 +153,44 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     top: number,
     width: number,
   ) => {
-    text(label.toUpperCase(), x, top, 6.7, "bold", MUTED);
+    text(label.toUpperCase(), x, top, 9.5, "bold", MUTED);
     const display = value || "—";
-    text(display, x, top + 4.8, fit(display, width, 8.8, 6.9), "bold", NAVY);
+    text(display, x, top + 5.1, fit(display, width, 13, 9), "bold", NAVY);
   };
 
   drawPageFrame();
 
   // Institutional header inspired by Ghanaian school report cards, but kept modern and compact.
-  outlineRect(margin, y, contentWidth, 31, NAVY, 2.5);
+  outlineRect(margin, y, contentWidth, 26, NAVY, 2.5);
   if (school.logoUrl?.startsWith("data:image")) {
     try {
-      doc.addImage(school.logoUrl, "PNG", margin + 4, y + 4, 23, 23);
+      doc.addImage(school.logoUrl, "PNG", margin + 3, y + 3, 20, 20);
     } catch {
       /* optional school logo */
     }
   } else {
-    fillRect(margin + 4, y + 4, 23, 23, PALE, 2);
-    text("SCHOOL", margin + 15.5, y + 17, 5.5, "bold", MUTED, { align: "center" });
+    fillRect(margin + 3, y + 3, 20, 20, PALE, 2);
+    text("SCHOOL", margin + 13, y + 15, 8, "bold", MUTED, { align: "center" });
   }
 
   if (student.photoUrl?.startsWith("data:image")) {
     try {
-      doc.addImage(student.photoUrl, "PNG", pageWidth - margin - 23, y + 3, 19, 25);
+      doc.addImage(student.photoUrl, "PNG", pageWidth - margin - 20, y + 2, 17, 22);
     } catch {
       /* optional learner photo */
     }
   } else {
-    outlineRect(pageWidth - margin - 23, y + 3, 19, 25, LINE, 1.5);
-    text("PHOTO", pageWidth - margin - 13.5, y + 17, 5.2, "bold", MUTED, { align: "center" });
+    outlineRect(pageWidth - margin - 20, y + 2, 17, 22, LINE, 1.5);
+    text("PHOTO", pageWidth - margin - 11.5, y + 14, 8, "bold", MUTED, { align: "center" });
   }
 
   const headerCenter = pageWidth / 2;
-  const headerTextWidth = contentWidth - 62;
+  const headerTextWidth = contentWidth - 50;
   text(
     schoolName,
     headerCenter,
-    y + 9,
-    fit(schoolName, headerTextWidth, 16.4, 10),
+    y + 6.9,
+    fit(schoolName, headerTextWidth, 17, 11),
     "bold",
     GREEN,
     { align: "center" },
@@ -198,41 +199,41 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     .filter(Boolean)
     .join(" · ");
   if (location)
-    text(location, headerCenter, y + 15.5, fit(location,headerTextWidth,7.5,6.1), "normal", NAVY, { align: "center" });
+    text(location, headerCenter, y + 12.5, fit(location,headerTextWidth,10,8), "normal", NAVY, { align: "center" });
   const contact = [school.phone, school.email].filter(Boolean).join("  ·  ");
   if (contact)
-    text(contact, headerCenter, y + 21, fit(contact,headerTextWidth,7.3,5.9), "normal", MUTED, { align: "center" });
+    text(contact, headerCenter, y + 18, fit(contact,headerTextWidth,10,8), "normal", MUTED, { align: "center" });
   if (school.headteacherName)
     text(
       `Headteacher: ${school.headteacherName}`,
       headerCenter,
-      y + 26,
-      6.9,
+      y + 23,
+      fit(`Headteacher: ${school.headteacherName}`, headerTextWidth, 10, 8),
       "normal",
       MUTED,
       { align: "center" },
     );
-  y += 34;
+  y += 28;
 
-  fillRect(margin + 40, y, contentWidth - 80, 9, PALE, 1.5);
-  outlineRect(margin + 40, y, contentWidth - 80, 9, NAVY, 1.5);
-  text("TERMINAL REPORT CARD", pageWidth / 2, y + 6.1, 10.4, "bold", NAVY, {
+  fillRect(margin + 40, y, contentWidth - 80, 8, PALE, 1.5);
+  outlineRect(margin + 40, y, contentWidth - 80, 8, NAVY, 1.5);
+  text("TERMINAL REPORT CARD", pageWidth / 2, y + 5.8, 14, "bold", NAVY, {
     align: "center",
   });
-  y += 12;
+  y += 10;
 
   // Compact learner information block.
-  outlineRect(margin, y, contentWidth, 29, NAVY, 2.5);
+  outlineRect(margin, y, contentWidth, 25, NAVY, 2.5);
   const left = margin + 5;
-  const middle = margin + 78;
-  const right = margin + 137;
-  labelValue("Name", learnerName, left, y + 6, 66);
-  labelValue("Class", cls.name, middle, y + 6, 51);
-  labelValue("Gender", student.gender === "M" ? "Male" : "Female", right, y + 6, 45);
-  labelValue("Admission no.", student.admissionNumber, left, y + 17, 66);
-  labelValue("Term", termText, middle, y + 17, 51);
-  labelValue("Academic year", school.academicYear, right, y + 17, 45);
-  y += 32;
+  const middle = margin + 89;
+  const right = margin + 145;
+  labelValue("Name", learnerName, left, y + 5, 79);
+  labelValue("Class", cls.name, middle, y + 5, 50);
+  labelValue("Gender", student.gender === "M" ? "Male" : "Female", right, y + 5, 43);
+  labelValue("Admission no.", student.admissionNumber, left, y + 16, 79);
+  labelValue("Term", termText, middle, y + 16, 50);
+  labelValue("Academic year", school.academicYear, right, y + 16, 43);
+  y += 27;
 
   const summaryGap = 3;
   const summaryWidth = (contentWidth - summaryGap * 3) / 4;
@@ -245,15 +246,16 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   if (!earlyYears) summary.forEach(([label, value], index) => {
     const x = margin + index * (summaryWidth + summaryGap);
     fillRect(x, y, summaryWidth, 13, index === 0 ? [237, 248, 243] : PALE, 1.8);
-    text(label, x + 3.5, y + 4.7, 6.5, "bold", MUTED);
-    text(value, x + 3.5, y + 10.3, 9.8, "bold", index === 0 ? GREEN : NAVY);
+    text(label, x + 3.5, y + 4.7, 10, "bold", MUTED);
+    text(value, x + 3.5, y + 10.8, 14, "bold", index === 0 ? GREEN : NAVY);
   });
   if (!earlyYears) y += 17;
+  else y += 4; // Clear the learner information border above the child assessment heading.
 
-  text(earlyYears ? "CHILD ASSESSMENT RECORD" : "ACADEMIC PERFORMANCE", margin, y, 9, "bold", GREEN);
+  text(earlyYears ? "CHILD ASSESSMENT RECORD" : "ACADEMIC PERFORMANCE", margin, y + 1, 13, "bold", GREEN);
   setStroke(GOLD, 0.9);
-  doc.line(margin, y + 2, margin + 28, y + 2);
-  y += 4.5;
+  doc.line(margin, y + 2.6, margin + 28, y + 2.6);
+  y += 5;
 
   const tableBody = orderedScores.map((score) => {
     if (earlyYears) return [subjectMap.get(score.subjectId)?.name || score.subjectId, earlyYearsRemark(score.descriptiveAssessment) ?? "Not assessed"];
@@ -269,47 +271,48 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     ];
   });
 
+  // Pre-measure wrapped cells and teacher remarks. Spend space on readable
+  // type first, not padding. Dense reports step down only if required.
+  const columns = earlyYears ? [contentWidth - 48, 48] : [54, 19, 21, 18, 16, 13, contentWidth - 141];
+  const header = earlyYears ? ["SUBJECT / LEARNING ACTIVITY", "REMARK"] :
+    ["SUBJECT", `SBA ${school.sbaWeight}%`, `EXAM ${school.examWeight}%`, "TOTAL", "GRADE", "POS.", "REMARK"];
+  const mmPerPoint = 25.4 / 72;
+  const wrap = (value: string, width: number, size: number, bold = false): string[] => {
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFontSize(size);
+    return doc.splitTextToSize(value, width) as string[];
+  };
+  const remarkValues = [remarks?.classTeacherRemark || "No remark recorded.", remarks?.headteacherRemark || "No remark recorded."];
+  const remarkSize = 13;
+  const remarkWidth = contentWidth - 48;
+  const remarkHeight = (value: string) => Math.max(10, wrap(value, remarkWidth, remarkSize).length * remarkSize * mmPerPoint * 1.15 + 3);
+  // Reclaim the 4mm heading gap from unused space beneath the early-years development rows.
+  const infoHeight = earlyYears ? 24 : 28;
+  const infoGapAfter = 5;
+  const reserved = 2 + infoHeight + infoGapAfter + 5 + remarkValues.reduce((n,v)=>n+remarkHeight(v)+1,0) + (earlyYears ? 14 : 27) + 19;
+  // Match the stricter room() boundary and allow 1mm for table rounding.
+  const available = pageHeight - 18 - y - reserved;
+  const pad = earlyYears ? 0.3 : 0.5;
+  const headerSize = 10.5;
+  const rowHeight = (cells: string[], size: number, head = false) =>
+    Math.max(...cells.map((cell, i) => wrap(cell, columns[i] - 2 * pad, size, head || i === 0 || (!earlyYears && (i === 3 || i === 4))).length)) * size * mmPerPoint * 1.15 + 2 * pad;
+  const tableSize = [13.5, 13, 12.5, 12, 11.5, 11, 10, 9].find(size =>
+    rowHeight(header, headerSize, true) + tableBody.reduce((n,row)=>n+rowHeight(row,size),0) <= available
+  );
+  if (!tableSize) throw new Error("This report has too much content for a readable single A4 page. Review long remarks or the number of subjects.");
   autoTable(doc, {
-    startY: y,
-    head: earlyYears ? [["SUBJECT / LEARNING ACTIVITY", "REMARK"]] : [[
-      "SUBJECT",
-      `SBA ${school.sbaWeight}%`,
-      `EXAM ${school.examWeight}%`,
-      "TOTAL",
-      "GRADE",
-      "POS.",
-      "REMARK",
-    ]],
-    body: tableBody,
-    theme: "grid",
-    styles: {
-      font: "helvetica",
-      fontSize: earlyYears ? 7.1 : compact ? 7.2 : 8.1,
-      textColor: NAVY,
-      cellPadding: earlyYears ? 0.75 : compact ? 1.05 : 1.35,
-      lineColor: LINE,
-      lineWidth: 0.25,
-      valign: "middle",
-    },
-    headStyles: {
-      fillColor: NAVY,
-      textColor: WHITE,
-      fontStyle: "bold",
-      fontSize: compact ? 7.1 : 7.8,
-      halign: "center",
-      cellPadding: compact ? 1.2 : 1.5,
-    },
+    startY: y, head: [header], body: tableBody, theme: "grid",
+    styles: { font: "helvetica", fontSize: tableSize, textColor: NAVY,
+      cellPadding: pad, lineColor: LINE, lineWidth: 0.22, valign: "middle", overflow: "linebreak" },
+    headStyles: { fillColor: NAVY, textColor: WHITE, fontStyle: "bold", fontSize: headerSize, halign: "center", cellPadding: pad },
     alternateRowStyles: { fillColor: [250, 251, 250] },
-    columnStyles: earlyYears ? { 0: { cellWidth: contentWidth - 48, fontStyle: "bold" }, 1: { cellWidth: 48, halign: "center" } } : {
-      0: { cellWidth: 50, fontStyle: "bold" },
-      1: { cellWidth: 20, halign: "center" },
-      2: { cellWidth: 20, halign: "center" },
-      3: { cellWidth: 18, halign: "center", fontStyle: "bold", textColor: RED },
-      4: { cellWidth: 15, halign: "center", fontStyle: "bold" },
-      5: { cellWidth: 14, halign: "center" },
-      6: { cellWidth: 53 },
-    },
-    margin: { left: margin, right: margin },
+    columnStyles: Object.fromEntries(columns.map((width, i) => [i, {
+      cellWidth: width, ...(i === 0 ? {fontStyle: "bold" as const} : {}),
+      ...((earlyYears ? i === 1 : i > 0 && i < 6) ? {halign: "center" as const} : {}),
+      ...(!earlyYears && (i === 3 || i === 4) ? {fontStyle: "bold" as const} : {}),
+      ...(!earlyYears && i === 3 ? {textColor: RED} : {}),
+    }])),
+    margin: { left: margin, right: margin, bottom: 15 },
   });
 
   // Avoid splitting the subject table across pages or pushing the signatures
@@ -323,28 +326,27 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   // 19 mm box placed the second Learner Development row outside its border,
   // on top of the following REMARKS heading. 28 mm reserves a full final
   // baseline plus comfortable bottom padding without overflowing A4.
-  const infoHeight = 28;
-  const infoGapAfter = 5;
   room(infoHeight + infoGapAfter);
-  const half = (contentWidth - 4) / 2;
-  outlineRect(margin, y, half, infoHeight, LINE, 2);
-  text("ATTENDANCE", margin + 4, y + 6.2, 7.3, "bold", GREEN);
+  const attendanceWidth = 63;
+  const developmentWidth = contentWidth - attendanceWidth - 4;
+  outlineRect(margin, y, attendanceWidth, infoHeight, LINE, 2);
+  text("ATTENDANCE", margin + 4, y + 6.2, 12, "bold", GREEN);
   if (attendance) {
     const rate = attendance.totalDays
       ? ((attendance.daysPresent / attendance.totalDays) * 100).toFixed(1)
       : "0.0";
-    text(`${attendance.daysPresent} / ${attendance.totalDays} days`, margin + 4, y + 12, 8.6, "bold", NAVY);
-    text(`${rate}% attendance`, margin + 4, y + 17, 5.6, "normal", MUTED);
+    text(`${attendance.daysPresent} / ${attendance.totalDays} days`, margin + 4, y + 13, 14, "bold", NAVY);
+    text(`${rate}% attendance`, margin + 4, y + 19.5, 11, "normal", MUTED);
   } else if (school.termTotalDays) {
-    text(`Total school days: ${school.termTotalDays}`, margin + 4, y + 12, 8.1, "bold", NAVY);
-    text("Learner days present: not recorded", margin + 4, y + 17, 6.5, "normal", MUTED);
+    text(`Total school days: ${school.termTotalDays}`, margin + 4, y + 13, 12, "bold", NAVY);
+    text("Learner days present: not recorded", margin + 4, y + 19.5, 10, "normal", MUTED);
   } else {
-    text("Not recorded", margin + 4, y + 13, 7, "normal", MUTED);
+    text("Not recorded", margin + 4, y + 13, 12, "normal", MUTED);
   }
 
-  const developmentX = margin + half + 4;
-  outlineRect(developmentX, y, half, infoHeight, LINE, 2);
-  text("LEARNER DEVELOPMENT", developmentX + 4, y + 6.2, 7.1, "bold", GREEN);
+  const developmentX = margin + attendanceWidth + 4;
+  outlineRect(developmentX, y, developmentWidth, infoHeight, LINE, 2);
+  text("LEARNER DEVELOPMENT", developmentX + 4, y + 6.2, 12, "bold", GREEN);
   const development: Array<[string, string | undefined]> = [
     ["Conduct", affective?.conduct],
     ["Interest", affective?.interest],
@@ -354,38 +356,37 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   development.forEach(([label, value], index) => {
     const col = index % 2;
     const row = Math.floor(index / 2);
-    const x = developmentX + 4 + col * (half / 2 - 1);
+    const x = developmentX + 4 + col * ((developmentWidth - 6) / 2);
     const top = y + 13 + row * 7;
-    text(`${label}:`, x, top, 6.1, "bold", MUTED);
+    text(`${label}:`, x, top, 10, "bold", MUTED);
     const display = value || "—";
-    text(display, x + 15, top, fit(display, half / 2 - 18, 6.5, 5.2), "normal", NAVY);
+    text(display, x + 19, top, fit(display, (developmentWidth - 6) / 2 - 21, 12, 9), "normal", NAVY);
   });
   // Keep remarks entirely below BOTH panels, not merely below the first line
   // of attendance. This applies equally to short and long subject tables.
   y += infoHeight + infoGapAfter;
 
-  room(compact ? 30 : 37);
-  text("REMARKS", margin, y, 8.7, "bold", GREEN);
+  room(5 + remarkValues.reduce((n,v)=>n+remarkHeight(v)+1,0));
+  text("REMARKS", margin, y, 13, "bold", GREEN);
   setStroke(GOLD, 0.8);
   doc.line(margin, y + 2, margin + 18, y + 2);
   y += 4.5;
 
   const remarkRow = (label: string, value?: string) => {
-    const h = compact ? 12 : 14;
+    const display = value || "No remark recorded.";
+    const h = remarkHeight(display);
     outlineRect(margin, y, contentWidth, h, LINE, 1.5);
-    text(label, margin + 4, y + 6.4, 6.8, "bold", MUTED);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.3);
-    const lines = doc.splitTextToSize(value || "No remark recorded.", contentWidth - 45);
+    text(label, margin + 3, y + 5.6, 10.5, "bold", MUTED);
+    const lines = wrap(display, remarkWidth, remarkSize);
     doc.setTextColor(NAVY[0], NAVY[1], NAVY[2]);
-    doc.text(lines.slice(0, 2), margin + 40, y + 6.4);
+    doc.text(lines, margin + 45, y + 5.6, {lineHeightFactor:1.15});
     y += h + 1;
   };
 
   remarkRow("CLASS TEACHER", remarks?.classTeacherRemark);
   remarkRow("HEADTEACHER", remarks?.headteacherRemark);
 
-  room(earlyYears ? 28 : compact ? 41 : 46);
+  room(earlyYears ? 33 : 46);
   const nextTerm = school.nextTermBegins
     ? new Date(school.nextTermBegins + "T12:00:00").toLocaleDateString("en-GB", {
         day: "numeric", month: "long", year: "numeric",
@@ -405,10 +406,10 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     const x = margin + (index % 2) * (factWidth + factGap);
     const top = y + Math.floor(index / 2) * 13;
     fillRect(x, top, factWidth, 12, PALE, 1.4);
-    text(label, x + 3, top + 4.3, 6.5, "bold", MUTED);
-    text(value, x + 3, top + 10.1, fit(value, factWidth - 6, 8.8, 7.1), "bold", NAVY);
+    text(label, x + 3, top + 4.3, 10, "bold", MUTED);
+    text(value, x + 3, top + 10.1, fit(value, factWidth - 6, 13, 9), "bold", NAVY);
   });
-  y += earlyYears ? 16 : 29;
+  y += earlyYears ? 14 : 27;
 
   const signatureWidth = (contentWidth - 14) / 2;
   [
@@ -417,11 +418,12 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   ].forEach(([label, x]) => {
     const xx = Number(x);
     setStroke(NAVY, 0.35);
-    doc.line(xx, y + 8, xx + signatureWidth, y + 8);
-    text(String(label), xx, y + 13, 6.8, "bold", MUTED);
-    text("Signature & date", xx, y + 18, 6.2, "normal", MUTED);
+    doc.line(xx, y + 6, xx + signatureWidth, y + 6);
+    text(String(label), xx, y + 11, 10, "bold", MUTED);
+    text("Signature & date", xx, y + 16, 9, "normal", MUTED);
   });
 
+  if (y + 18 > pageHeight - 15) throw new Error("Report content would overlap the footer.");
   const pages = doc.getNumberOfPages();
   if (pages !== reportPage) throw new Error("Report would exceed a single A4 page.");
   for (let page = reportPage; page <= pages; page++) {
@@ -429,12 +431,12 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     if (page > 1) drawPageFrame();
     addWatermark();
     setStroke(LINE, 0.25);
-    doc.line(margin, pageHeight - 11, pageWidth - margin, pageHeight - 11);
+    doc.line(margin, pageHeight - 14, pageWidth - margin, pageHeight - 14);
     text(
       `${school.name} · ${school.academicYear} · Term ${school.currentTerm} · Page 1 of 1`,
       pageWidth / 2,
-      pageHeight - 6.5,
-      6.3,
+      pageHeight - 9.5,
+      8,
       "normal",
       MUTED,
       { align: "center" },

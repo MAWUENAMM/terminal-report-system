@@ -80,3 +80,25 @@ test("assessment bulk saves omit surrogate IDs for both descriptive and numeric 
   assert.doesNotMatch(payload,/\.\.\.\(existing\s*\?/);
   assert.ok(source.includes('"student_id,subject_id,term,academic_year"'));
 });
+
+test("Crèche and Nursery heading clears the learner rectangle without reducing the 17-row table font", () => {
+  for (const className of ["Crèche", "NURSERY 2"]) {
+    const doc = generateReportPDF({...report,class:{...report.class,name:className}},subjects);
+    const pdf=doc.output();
+    const baseline=(label:string)=>{
+      const i=pdf.indexOf("("+label+") Tj");
+      assert.ok(i>=0, label);
+      const match=pdf.slice(Math.max(0,i-200),i).match(/([0-9.]+) ([0-9.]+) Td\s*$/);
+      assert.ok(match,label+" must have a PDF text position");
+      return Number(match[2]);
+    };
+    const bottom=doc.internal.pageSize.getHeight()*72/25.4-73*72/25.4;
+    assert.ok(bottom-baseline("CHILD ASSESSMENT RECORD")>=19, "Heading baseline needs at least 6.7mm below learner box, allowing for 13pt ascenders");
+    const subject=pdf.indexOf("(Auditory Discrimination \\(Sense of Hearing\\)) Tj");
+    assert.ok(subject>=0,"First activity must remain on one line");
+    const fonts=[...pdf.slice(0,subject).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)];
+    assert.ok(Number(fonts.at(-1)?.[1])>=12.5, "Keep the previously approved dense-table font size");
+    assert.equal(doc.getNumberOfPages(),1);
+    assert.ok(baseline("Attitude:")-baseline("REMARKS")>=24,"Development row must remain separate from remarks");
+  }
+});
