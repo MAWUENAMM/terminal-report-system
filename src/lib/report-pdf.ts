@@ -113,9 +113,9 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     doc.setFontSize(size);
     if (doc.getTextWidth(value) > maxWidth) {
       size = Math.min(start, start * maxWidth / doc.getTextWidth(value));
-      // A genuinely long single-line field must stay inside its own column.
-      // Prefer the target minimum; only go below it if otherwise clipped.
-      size = Math.min(size, Math.max(min, size));
+      // Retain the full string even for unusually long names and school details.
+      if (size >= min) size = Math.max(min, Math.floor(size * 10) / 10);
+      else size = Math.floor(size * 10) / 10;
     }
     return size;
   };
@@ -249,7 +249,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     text(label, x + 3.5, y + 4.7, 10, "bold", MUTED);
     text(value, x + 3.5, y + 10.8, 14, "bold", index === 0 ? GREEN : NAVY);
   });
-  if (!earlyYears) y += 15;
+  if (!earlyYears) y += 17;
 
   text(earlyYears ? "CHILD ASSESSMENT RECORD" : "ACADEMIC PERFORMANCE", margin, y + 1, 13, "bold", GREEN);
   setStroke(GOLD, 0.9);
@@ -287,7 +287,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   const remarkHeight = (value: string) => Math.max(10, wrap(value, remarkWidth, remarkSize).length * remarkSize * mmPerPoint * 1.15 + 3);
   const reserved = 2 + 33 + 5 + remarkValues.reduce((n,v)=>n+remarkHeight(v)+1,0) + (earlyYears ? 14 : 27) + 19;
   const available = pageHeight - 15 - y - reserved;
-  const pad = 0.7;
+  const pad = earlyYears ? 0.35 : 0.7;
   const headerSize = 10.5;
   const rowHeight = (cells: string[], size: number, head = false) =>
     Math.max(...cells.map((cell, i) => wrap(cell, columns[i] - 2 * pad, size, head || i === 0 || (!earlyYears && (i === 3 || i === 4))).length)) * size * mmPerPoint * 1.15 + 2 * pad;
