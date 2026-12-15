@@ -85,20 +85,20 @@ function fontAtText(pdf:string, label:string):number {
   assert.ok(fonts.length, "No preceding font command");
   return Number(fonts[fonts.length-1][1]);
 }
-test("nine-subject Grade 8 prints readable 12.5 point values, including teacher remarks",()=>{
+test("nine-subject Grade 8 prints readable 12 point values, including teacher remarks",()=>{
   const data=gradeEightData(nineSubjects);
   data.remarks={id:"demo-remark",studentId:data.student.id,term:1,academicYear:"2026/2027",classTeacherRemark:"A promising student. Aim higher.",headteacherRemark:"Keep working hard."};
   const doc=generateReportPDF(data,nineSubjects);
   assert.equal(doc.getNumberOfPages(),1);
   const pdf=doc.output();
   for(const label of ["COMPUTING","74.7","HIGHER","A promising student. Aim higher.","76.6%"]) {
-    assert.equal(fontAtText(pdf,label),12.5, label + " must print at 12.5pt");
+    assert.equal(fontAtText(pdf,label),12, label + " must print at 12pt");
   }
   assert.ok(pdf.includes("5 January 2027"));
   assert.ok(textBaselineY(pdf,"CLASS TEACHER'S SIGNATURE") > textBaselineY(pdf,"THE ARK ACADEMY · 2026/2027 · Term 1 · Page 1 of 1")+12);
 });
 
-test("long learner-development descriptions wrap at one consistent 12.5pt size, without collisions",()=>{
+test("long learner-development descriptions wrap at one consistent 12pt size, without collisions",()=>{
   const five = nineSubjects.slice(0,5);
   const data=gradeEightData(five);
   data.class={...data.class,name:"KG1",level:"KG"};
@@ -120,7 +120,7 @@ test("long learner-development descriptions wrap at one consistent 12.5pt size, 
   const lines=[...textBetween.matchAll(/\(([^()]+)\) Tj/g)].map(m=>m[1]);
   const descriptions=lines.filter(v=>!["Conduct:","Interest:","Attitude:","Talent:"].includes(v));
   assert.ok(descriptions.length>=6,"Long descriptions must wrap");
-  for(const line of descriptions) assert.equal(fontAtText(pdf,line),12.5,line);
+  for(const line of descriptions) assert.equal(fontAtText(pdf,line),12,line);
   assert.ok(descriptions.join(" ").includes("Is dependable and can be trusted with responsibilities."));
   assert.ok(descriptions.join(" ").includes("Shows a positive attitude towards learning"));
   assert.ok(descriptions.join(" ").includes("Creative writing"));
@@ -131,7 +131,7 @@ test("long learner-development descriptions wrap at one consistent 12.5pt size, 
   for(const line of descriptions){
     const p=positions(line);
     assert.ok(p.y>textBaselineY(pdf,"REMARKS")+12,"Text must clear remarks");
-    doc.setFont("times","normal");doc.setFontSize(12.5);
+    doc.setFont("times","normal");doc.setFontSize(12);
     const right=p.x+doc.getTextWidth(line)*72/25.4;
     assert.ok(right < (p.x<interest.x?interest.x:doc.internal.pageSize.getWidth()*72/25.4-30),"No text may cross column or outer boundary: "+line);
   }

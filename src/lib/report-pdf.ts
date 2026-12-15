@@ -155,7 +155,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   ) => {
     text(label.toUpperCase(), x, top, 9.5, "bold", MUTED);
     const display = value || "—";
-    text(display, x, top + 5.1, fit(display, width, 12.5, 9), "bold", NAVY);
+    text(display, x, top + 5.1, fit(display, width, 12, 9), "bold", NAVY);
   };
 
   drawPageFrame();
@@ -247,7 +247,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     const x = margin + index * (summaryWidth + summaryGap);
     fillRect(x, y, summaryWidth, 13, index === 0 ? [237, 248, 243] : PALE, 1.8);
     text(label, x + 3.5, y + 4.7, 10, "bold", MUTED);
-    text(value, x + 3.5, y + 10.8, 12.5, "bold", index === 0 ? GREEN : NAVY);
+    text(value, x + 3.5, y + 10.8, 12, "bold", index === 0 ? GREEN : NAVY);
   });
   if (!earlyYears) y += 17;
   else y += 4; // Clear the learner information border above the child assessment heading.
@@ -283,15 +283,15 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     return doc.splitTextToSize(value, width) as string[];
   };
   const remarkValues = [remarks?.classTeacherRemark || "No remark recorded.", remarks?.headteacherRemark || "No remark recorded."];
-  const remarkSize = 12.5;
+  const remarkSize = 12;
   const remarkWidth = contentWidth - 48;
   const remarkHeight = (value: string) => Math.max(10, wrap(value, remarkWidth, remarkSize).length * remarkSize * mmPerPoint * 1.15 + 3);
   // Measure BOTH development rows before allocating the subject-table height.
-  // All descriptions use the same 12.5pt font, never independent single-line shrinking.
+  // All descriptions use the same 12pt font, never independent single-line shrinking.
   const attendanceWidth = 50;
   const developmentWidth = contentWidth - attendanceWidth - 4;
   const developmentX = margin + attendanceWidth + 4;
-  const developmentFont = 12.5;
+  const developmentFont = 12;
   const developmentLineHeight = developmentFont * mmPerPoint * 1.15;
   const developmentGap = 4;
   const developmentInner = developmentWidth - 8 - developmentGap;
@@ -318,7 +318,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   const headerSize = 10.5;
   const rowHeight = (cells: string[], size: number, head = false) =>
     Math.max(...cells.map((cell, i) => wrap(cell, columns[i] - 2 * pad, size, head || i === 0 || (!earlyYears && (i === 3 || i === 4))).length)) * size * mmPerPoint * 1.15 + 2 * pad;
-  const tableSize = [12.5, 12, 11.5, 11, 10, 9].find(size =>
+  const tableSize = [12, 11.5, 11, 10, 9].find(size =>
     rowHeight(header, headerSize, true) + tableBody.reduce((n,row)=>n+rowHeight(row,size),0) <= available
   );
   if (!tableSize) throw new Error("This report has too much content for a readable single A4 page. Review long remarks or the number of subjects.");
@@ -355,7 +355,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     const rate = attendance.totalDays
       ? ((attendance.daysPresent / attendance.totalDays) * 100).toFixed(1)
       : "0.0";
-    text(`${attendance.daysPresent} / ${attendance.totalDays} days`, margin + 4, y + 13, 12.5, "bold", NAVY);
+    text(`${attendance.daysPresent} / ${attendance.totalDays} days`, margin + 4, y + 13, 12, "bold", NAVY);
     text(`${rate}% attendance`, margin + 4, y + 19.5, 11, "normal", MUTED);
   } else if (school.termTotalDays) {
     text(`Total school days: ${school.termTotalDays}`, margin + 4, y + 13, 12, "bold", NAVY);
@@ -421,7 +421,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     const top = y + Math.floor(index / 2) * 13;
     fillRect(x, top, factWidth, 12, PALE, 1.4);
     text(label, x + 3, top + 4.3, 10, "bold", MUTED);
-    text(value, x + 3, top + 10.1, fit(value, factWidth - 6, 12.5, 9), "bold", NAVY);
+    text(value, x + 3, top + 10.1, fit(value, factWidth - 6, 12, 9), "bold", NAVY);
   });
   y += earlyYears ? 14 : 27;
 

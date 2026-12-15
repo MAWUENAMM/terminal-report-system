@@ -97,7 +97,7 @@ test("Crèche and Nursery heading clears the learner rectangle without reducing 
     const subject=pdf.indexOf("(Auditory Discrimination \\(Sense of Hearing\\)) Tj");
     assert.ok(subject>=0,"First activity must remain on one line");
     const fonts=[...pdf.slice(0,subject).matchAll(/\/F\d+\s+([\d.]+)\s+Tf/g)];
-    assert.ok(Number(fonts.at(-1)?.[1])>=12.5, "Keep the previously approved dense-table font size");
+    assert.equal(Number(fonts.at(-1)?.[1]),12, "Dense activity table must print at the requested 12pt");
     assert.equal(doc.getNumberOfPages(),1);
     assert.ok(baseline("Attitude:")-baseline("REMARKS")>=24,"Development row must remain separate from remarks");
   }
