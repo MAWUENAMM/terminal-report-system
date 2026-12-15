@@ -118,7 +118,7 @@ test("long learner-development descriptions wrap at one consistent 13pt size, wi
   };
   const textBetween=pdf.slice(pdf.indexOf("(Conduct:) Tj"),pdf.indexOf("(REMARKS) Tj"));
   const lines=[...textBetween.matchAll(/\(([^()]+)\) Tj/g)].map(m=>m[1]);
-  const descriptions=lines.filter(v=>!["Interest:","Attitude:","Talent:"].includes(v));
+  const descriptions=lines.filter(v=>!["Conduct:","Interest:","Attitude:","Talent:"].includes(v));
   assert.ok(descriptions.length>=6,"Long descriptions must wrap");
   for(const line of descriptions) assert.equal(fontAtText(pdf,line),13,line);
   assert.ok(descriptions.join(" ").includes("Is dependable and can be trusted with responsibilities."));
