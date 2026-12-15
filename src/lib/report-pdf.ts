@@ -126,7 +126,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     if (!school.logoUrl?.startsWith("data:image")) return;
     try {
       doc.saveGraphicsState();
-      doc.setGState(new GState({ opacity: 0.09 }));
+      doc.setGState(new GState({ opacity: 0.07 }));
       doc.addImage(school.logoUrl, "PNG", pageWidth / 2 - 57, 91, 114, 114);
       doc.restoreGraphicsState();
     } catch {
@@ -286,8 +286,30 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   const remarkSize = 13;
   const remarkWidth = contentWidth - 48;
   const remarkHeight = (value: string) => Math.max(10, wrap(value, remarkWidth, remarkSize).length * remarkSize * mmPerPoint * 1.15 + 3);
-  // Reclaim the 4mm heading gap from unused space beneath the early-years development rows.
-  const infoHeight = earlyYears ? 24 : 28;
+  // Measure BOTH development rows before allocating the subject-table height.
+  // All descriptions use the same 13pt font, never independent single-line shrinking.
+  const attendanceWidth = 50;
+  const developmentWidth = contentWidth - attendanceWidth - 4;
+  const developmentX = margin + attendanceWidth + 4;
+  const developmentFont = 13;
+  const developmentLineHeight = developmentFont * mmPerPoint * 1.15;
+  const developmentGap = 4;
+  const developmentInner = developmentWidth - 8 - developmentGap;
+  const developmentColumns = [developmentInner * .60, developmentInner * .40];
+  const labelWidth = 18;
+  const development: Array<[string, string | undefined]> = [
+    ["Conduct", affective?.conduct],
+    ["Interest", affective?.interest],
+    ["Attitude", affective?.attitude],
+    ["Talent", affective?.talents],
+  ];
+  const developmentLines = development.map(([,value],i) =>
+    wrap(value || "—", developmentColumns[i % 2] - labelWidth - 1, developmentFont));
+  const rowLines = [Math.max(developmentLines[0].length, developmentLines[1].length),
+    Math.max(developmentLines[2].length, developmentLines[3].length)];
+  const firstRowStep = 7 + (rowLines[0] - 1) * developmentLineHeight;
+  const infoHeight = Math.max(earlyYears ? 24 : 28,
+    13 + firstRowStep + (rowLines[1] - 1) * developmentLineHeight + 4);
   const infoGapAfter = 5;
   const reserved = 2 + infoHeight + infoGapAfter + 5 + remarkValues.reduce((n,v)=>n+remarkHeight(v)+1,0) + (earlyYears ? 14 : 27) + 19;
   // Match the stricter room() boundary and allow 1mm for table rounding.
@@ -327,8 +349,6 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   // on top of the following REMARKS heading. 28 mm reserves a full final
   // baseline plus comfortable bottom padding without overflowing A4.
   room(infoHeight + infoGapAfter);
-  const attendanceWidth = 63;
-  const developmentWidth = contentWidth - attendanceWidth - 4;
   outlineRect(margin, y, attendanceWidth, infoHeight, LINE, 2);
   text("ATTENDANCE", margin + 4, y + 6.2, 12, "bold", GREEN);
   if (attendance) {
@@ -339,28 +359,22 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     text(`${rate}% attendance`, margin + 4, y + 19.5, 11, "normal", MUTED);
   } else if (school.termTotalDays) {
     text(`Total school days: ${school.termTotalDays}`, margin + 4, y + 13, 12, "bold", NAVY);
-    text("Learner days present: not recorded", margin + 4, y + 19.5, 10, "normal", MUTED);
+    text("Learner days present:", margin + 4, y + 18.4, 10, "normal", MUTED);
+    text("not recorded", margin + 4, y + 22.6, 10, "normal", MUTED);
   } else {
     text("Not recorded", margin + 4, y + 13, 12, "normal", MUTED);
   }
 
-  const developmentX = margin + attendanceWidth + 4;
   outlineRect(developmentX, y, developmentWidth, infoHeight, LINE, 2);
   text("LEARNER DEVELOPMENT", developmentX + 4, y + 6.2, 12, "bold", GREEN);
-  const development: Array<[string, string | undefined]> = [
-    ["Conduct", affective?.conduct],
-    ["Interest", affective?.interest],
-    ["Attitude", affective?.attitude],
-    ["Talent", affective?.talents],
-  ];
-  development.forEach(([label, value], index) => {
+  development.forEach(([label], index) => {
     const col = index % 2;
     const row = Math.floor(index / 2);
-    const x = developmentX + 4 + col * ((developmentWidth - 6) / 2);
-    const top = y + 13 + row * 7;
+    const x = developmentX + 4 + (col ? developmentColumns[0] + developmentGap : 0);
+    const top = y + 13 + (row ? firstRowStep : 0);
     text(`${label}:`, x, top, 10, "bold", MUTED);
-    const display = value || "—";
-    text(display, x + 19, top, fit(display, (developmentWidth - 6) / 2 - 21, 12, 9), "normal", NAVY);
+    developmentLines[index].forEach((line, i) =>
+      text(line, x + labelWidth, top + i * developmentLineHeight, developmentFont, "normal", NAVY));
   });
   // Keep remarks entirely below BOTH panels, not merely below the first line
   // of attendance. This applies equally to short and long subject tables.
