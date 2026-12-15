@@ -131,8 +131,22 @@ test("long learner-development descriptions wrap at one consistent 12.5pt size, 
   for(const line of descriptions){
     const p=positions(line);
     assert.ok(p.y>textBaselineY(pdf,"REMARKS")+12,"Text must clear remarks");
-    doc.setFont("helvetica","normal");doc.setFontSize(12.5);
+    doc.setFont("times","normal");doc.setFontSize(12.5);
     const right=p.x+doc.getTextWidth(line)*72/25.4;
     assert.ok(right < (p.x<interest.x?interest.x:doc.internal.pageSize.getWidth()*72/25.4-30),"No text may cross column or outer boundary: "+line);
   }
+});
+
+test("standard report uses Times serif for every printed text operator",()=>{
+  const doc=generateReportPDF(gradeEightData(nineSubjects),nineSubjects);
+
+  // PDF Base-14 Times-Roman and Times-Bold (jsPDF's standard F9/F10).
+  // Check actual drawing operators, not merely the font resource dictionary.
+  const pdf = doc.output();
+  const used = [...pdf.matchAll(/\/(F\d+)\s+[\d.]+\s+Tf/g)].map(m=>m[1]);
+  assert.ok(used.length > 0);
+  assert.ok(used.every(id=>id==="F9"||id==="F10"), "All printed text must use the Times family: "+[...new Set(used)].join(","));
+  assert.ok(pdf.includes("/BaseFont /Times-Roman"));
+  assert.ok(pdf.includes("/BaseFont /Times-Bold"));
+  assert.equal(doc.getNumberOfPages(),1);
 });

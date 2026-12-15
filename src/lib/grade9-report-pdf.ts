@@ -55,14 +55,14 @@ export function generateGradeNineMockPDF(
     bold = false, color: [number, number, number] = navy,
     opts?: Record<string, unknown>,
   ) => {
-    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFont("times", bold ? "bold" : "normal");
     doc.setFontSize(size);
     setColor(color);
     doc.text(value, x, y, opts as any);
   };
   const fitSize = (value: string, maxWidth: number, start = 13, _min = 7) => {
     let s = start;
-    doc.setFont("helvetica", "bold");
+    doc.setFont("times", "bold");
     doc.setFontSize(s);
     if (doc.getTextWidth(value) > maxWidth) s = Math.min(start, start * maxWidth / doc.getTextWidth(value));
     return s;
@@ -131,7 +131,7 @@ export function generateGradeNineMockPDF(
   const remark = data.remarks?.classTeacherRemark || "No class-teacher remark recorded.";
   const headRemark = data.remarks?.headteacherRemark || "No headteacher remark recorded.";
   const wrap = (value: string, width: number, size: number, bold = false): string[] => {
-    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFont("times", bold ? "bold" : "normal");
     doc.setFontSize(size);
     return doc.splitTextToSize(value, width) as string[];
   };
@@ -155,7 +155,7 @@ export function generateGradeNineMockPDF(
     body,
     theme: "grid",
     styles: {
-      font: "helvetica", fontSize: tableSize,
+      font: "times", fontSize: tableSize,
       cellPadding: pad,
       textColor: navy, lineColor: line, lineWidth: 0.18, valign: "middle",
       overflow: "linebreak",
@@ -243,7 +243,7 @@ export function generateGradeNineMockPDF(
   let rowTop = below + 5;
   ["CLASS TEACHER","HEADTEACHER"].forEach((label,i)=>{
     print(label,m+3,rowTop+5.4,10, true,gray);
-    doc.setFont("helvetica","normal");doc.setFontSize(remarkSize);setColor(navy);
+    doc.setFont("times","normal");doc.setFontSize(remarkSize);setColor(navy);
     doc.text(remarkLines[i],m+44,rowTop+5.4,{lineHeightFactor:1.15});
     rowTop += remarkHeights[i];
   });
