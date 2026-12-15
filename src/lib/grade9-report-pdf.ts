@@ -79,7 +79,7 @@ export function generateGradeNineMockPDF(
   };
   const field = (label: string, value: string, x: number, y: number, maxWidth: number) => {
     print(label, x, y, 10, true, gray);
-    print(value || "—", x, y + 5, fitSize(value || "—", maxWidth, 13, 9), true);
+    print(value || "—", x, y + 5, fitSize(value || "—", maxWidth, 12.5, 9), true);
   };
   stroke(blue);
   doc.setLineWidth(0.65);
@@ -135,7 +135,7 @@ export function generateGradeNineMockPDF(
     doc.setFontSize(size);
     return doc.splitTextToSize(value, width) as string[];
   };
-  const remarkSize = 13;
+  const remarkSize = 12.5;
   const remarkLines = [remark,headRemark].map(value=>wrap(value, W - 67, remarkSize));
   const lineHeight = remarkSize * 25.4 / 72 * 1.15;
   const remarkHeights = remarkLines.map(lines=>Math.max(9,lines.length * lineHeight + 3));
@@ -145,7 +145,7 @@ export function generateGradeNineMockPDF(
   const pad = .65;
   const rowHeight = (cells: string[], size: number, heading = false) => Math.max(...cells.map((cell,i)=>wrap(cell,widths[i]-2*pad,size,heading||i<2||i===2||i===3).length))*size*25.4/72*1.15+2*pad;
   const available = H - 20 - 80 - (5+52+5+10+5+remarkBoxH+4+12);
-  const tableSize = [13.5,13,12.5,12,11.5,11,10,9].find(size=>rowHeight(head,11,true)+body.reduce((n,row)=>n+rowHeight(row,size),0)<=available);
+  const tableSize = [12.5,12,11.5,11,10,9].find(size=>rowHeight(head,11,true)+body.reduce((n,row)=>n+rowHeight(row,size),0)<=available);
   if (!tableSize) throw new Error("Grade 9 report has too much content for a single A4 page.");
   autoTable(doc, {
     startY: 80,
@@ -203,7 +203,7 @@ export function generateGradeNineMockPDF(
   ].forEach(([label, value], i) => {
     const x = m + 4 + i * boxW;
     print(label, x + boxW / 2, y + 38, 10, true, gray, { align: "center" });
-    print(value, x + boxW / 2, y + 45, fitSize(value, boxW - 3, 14, 10), true, blue, { align: "center" });
+    print(value, x + boxW / 2, y + 45, fitSize(value, boxW - 3, 12.5, 10), true, blue, { align: "center" });
   });
 
   print("CORE SUBJECT PERFORMANCE", rightX + rightW / 2, y + 6, 11, true, blue, { align: "center" });
@@ -214,8 +214,8 @@ export function generateGradeNineMockPDF(
     const yy = y + 14 + i * 6;
     if (i % 2 === 0) { fill([246, 250, 255]); doc.rect(rightX + 3, yy - 4.2, rightW - 6, 5.7, "F"); }
     print(core, rightX + 5, yy, fitSize(core,rightW-42,12,9), false, navy);
-    print(row?.grade ?? "—", rightX + rightW - 21, yy, 13, true, blue, { align: "center" });
-    print(row?.point?.toString() ?? "—", rightX + rightW - 8, yy, 13, true, blue, { align: "center" });
+    print(row?.grade ?? "—", rightX + rightW - 21, yy, 12.5, true, blue, { align: "center" });
+    print(row?.point?.toString() ?? "—", rightX + rightW - 8, yy, 12.5, true, blue, { align: "center" });
   });
   const selected = mock.rows.filter((r) => r.included && !r.core).map((r) => r.name);
   print("BEST TWO OTHERS", rightX + 5, y + 42, 10, true, gray);
@@ -235,7 +235,7 @@ export function generateGradeNineMockPDF(
     ? parsed.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
     : "Not yet announced";
   print("NEXT TERM BEGINS", m + 102, below + 4, 10, true, blue);
-  print(nextTerm, m + 146, below + 4, fitSize(nextTerm, 40, 13, 9), true);
+  print(nextTerm, m + 146, below + 4, fitSize(nextTerm, 40, 12.5, 9), true);
   below += 10;
 
   print("REMARKS", m, below + 3, 13, true, blue);
