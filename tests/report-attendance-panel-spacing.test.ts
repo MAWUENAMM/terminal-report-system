@@ -97,3 +97,42 @@ test("nine-subject Grade 8 prints readable 13–14 point values, including teach
   assert.ok(pdf.includes("5 January 2027"));
   assert.ok(textBaselineY(pdf,"CLASS TEACHER'S SIGNATURE") > textBaselineY(pdf,"THE ARK ACADEMY · 2026/2027 · Term 1 · Page 1 of 1")+12);
 });
+
+test("long learner-development descriptions wrap at one consistent 13pt size, without collisions",()=>{
+  const five = nineSubjects.slice(0,5);
+  const data=gradeEightData(five);
+  data.class={...data.class,name:"KG1",level:"KG"};
+  data.affective={id:"demo-development",studentId:data.student.id,term:1,academicYear:"2026/2027",
+    conduct:"Is dependable and can be trusted with responsibilities.",
+    attitude:"Shows a positive attitude towards learning",
+    interest:"Creative writing",talents:"Mathematical reasoning"};
+  const doc=generateReportPDF(data,five);
+  const pdf=doc.output();
+  assert.equal(doc.getNumberOfPages(),1);
+  const positions=(label:string)=>{
+    const i=pdf.indexOf("("+label+") Tj");
+    assert.ok(i>=0,label);
+    const match=pdf.slice(Math.max(0,i-200),i).match(/([0-9.]+) ([0-9.]+) Td\s*$/);
+    assert.ok(match,label);
+    return {x:Number(match[1]),y:Number(match[2]),font:fontAtText(pdf,label)};
+  };
+  const textBetween=pdf.slice(pdf.indexOf("(Conduct:) Tj"),pdf.indexOf("(REMARKS) Tj"));
+  const lines=[...textBetween.matchAll(/\(([^()]+)\) Tj/g)].map(m=>m[1]);
+  const descriptions=lines.filter(v=>!["Conduct:","Interest:","Attitude:","Talent:"].includes(v));
+  assert.ok(descriptions.length>=6,"Long descriptions must wrap");
+  for(const line of descriptions) assert.equal(fontAtText(pdf,line),13,line);
+  assert.ok(descriptions.join(" ").includes("Is dependable and can be trusted with responsibilities."));
+  assert.ok(descriptions.join(" ").includes("Shows a positive attitude towards learning"));
+  assert.ok(descriptions.join(" ").includes("Creative writing"));
+  assert.ok(descriptions.join(" ").includes("Mathematical reasoning"));
+  const conduct=positions("Conduct:"),attitude=positions("Attitude:"),interest=positions("Interest:");
+  assert.ok(conduct.y-attitude.y>30,"Allow extra vertical space for wrapped conduct");
+  assert.ok(interest.x-conduct.x>180,"Provide wider left development column");
+  for(const line of descriptions){
+    const p=positions(line);
+    assert.ok(p.y>textBaselineY(pdf,"REMARKS")+12,"Text must clear remarks");
+    doc.setFont("helvetica","normal");doc.setFontSize(13);
+    const right=p.x+doc.getTextWidth(line)*72/25.4;
+    assert.ok(right < (p.x<interest.x?interest.x:doc.internal.pageSize.getWidth()*72/25.4-30),"No text may cross column or outer boundary: "+line);
+  }
+});
