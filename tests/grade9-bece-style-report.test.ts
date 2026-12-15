@@ -215,3 +215,17 @@ test("Grade 9 next-term date falls back clearly when the school has not announce
   assert.equal(doc.getNumberOfPages(), 1);
   assert.ok(doc.output().includes("Not yet announced"));
 });
+
+test("Grade 9 aggregate reports use Times serif for every printed text operator",()=>{
+  const doc=generateReportPDF(report,subjects);
+
+  // PDF Base-14 Times-Roman and Times-Bold (jsPDF's standard F9/F10).
+  // Check actual drawing operators, not merely the font resource dictionary.
+  const pdf = doc.output();
+  const used = [...pdf.matchAll(/\/(F\d+)\s+[\d.]+\s+Tf/g)].map(m=>m[1]);
+  assert.ok(used.length > 0);
+  assert.ok(used.every(id=>id==="F9"||id==="F10"), "All printed text must use the Times family: "+[...new Set(used)].join(","));
+  assert.ok(pdf.includes("/BaseFont /Times-Roman"));
+  assert.ok(pdf.includes("/BaseFont /Times-Bold"));
+  assert.equal(doc.getNumberOfPages(),1);
+});

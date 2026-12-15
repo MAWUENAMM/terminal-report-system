@@ -101,7 +101,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     color: RGB = NAVY,
     options?: Record<string, unknown>,
   ) => {
-    doc.setFont("helvetica", weight);
+    doc.setFont("times", weight);
     doc.setFontSize(size);
     doc.setTextColor(color[0], color[1], color[2]);
     doc.text(value, x, top, options as any);
@@ -109,7 +109,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
 
   const fit = (value: string, maxWidth: number, start: number, min: number) => {
     let size = start;
-    doc.setFont("helvetica", "bold");
+    doc.setFont("times", "bold");
     doc.setFontSize(size);
     if (doc.getTextWidth(value) > maxWidth) {
       size = Math.min(start, start * maxWidth / doc.getTextWidth(value));
@@ -278,7 +278,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
     ["SUBJECT", `SBA ${school.sbaWeight}%`, `EXAM ${school.examWeight}%`, "TOTAL", "GRADE", "POS.", "REMARK"];
   const mmPerPoint = 25.4 / 72;
   const wrap = (value: string, width: number, size: number, bold = false): string[] => {
-    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFont("times", bold ? "bold" : "normal");
     doc.setFontSize(size);
     return doc.splitTextToSize(value, width) as string[];
   };
@@ -287,7 +287,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   const remarkWidth = contentWidth - 48;
   const remarkHeight = (value: string) => Math.max(10, wrap(value, remarkWidth, remarkSize).length * remarkSize * mmPerPoint * 1.15 + 3);
   // Measure BOTH development rows before allocating the subject-table height.
-  // All descriptions use the same 13pt font, never independent single-line shrinking.
+  // All descriptions use the same 12.5pt font, never independent single-line shrinking.
   const attendanceWidth = 50;
   const developmentWidth = contentWidth - attendanceWidth - 4;
   const developmentX = margin + attendanceWidth + 4;
@@ -324,7 +324,7 @@ export function generateReportPDF(data: ReportCardData, subjects: Subject[], exi
   if (!tableSize) throw new Error("This report has too much content for a readable single A4 page. Review long remarks or the number of subjects.");
   autoTable(doc, {
     startY: y, head: [header], body: tableBody, theme: "grid",
-    styles: { font: "helvetica", fontSize: tableSize, textColor: NAVY,
+    styles: { font: "times", fontSize: tableSize, textColor: NAVY,
       cellPadding: pad, lineColor: LINE, lineWidth: 0.22, valign: "middle", overflow: "linebreak" },
     headStyles: { fillColor: NAVY, textColor: WHITE, fontStyle: "bold", fontSize: headerSize, halign: "center", cellPadding: pad },
     alternateRowStyles: { fillColor: [250, 251, 250] },
