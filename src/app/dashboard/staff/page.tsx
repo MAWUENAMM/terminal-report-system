@@ -51,8 +51,7 @@ export default function Staff() {
       <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
         <strong>Assign an Accountant:</strong> Select <strong>Add Accountant</strong> to create a new account, or choose
         <strong> Edit</strong> beside an existing staff member and change their Primary role to <strong>Accountant</strong>.
-        When the Finance module is released, they will have a dedicated finance workspace; School Administrators retain
-        the same financial permissions.
+        Accountants open directly into School finance. School Administrators also have full access to finance.
       </div>
       <div className="surface overflow-x-auto rounded-2xl">
         <table className="data-table">

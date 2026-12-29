@@ -17,7 +17,7 @@ export interface Profile {
   role: Role;
   active: boolean;
   must_change_password: boolean;
-  phone?: string;
+  phone?: string | null;
   sms_opt_in?: boolean;
   sms_opted_in_at?: string | null;
 }
@@ -149,6 +149,7 @@ export interface TermEvent {
   created_at: string;
 }
 export interface ReportSnapshot {
+  subjectsConfigured?: boolean;
   school: School;
   student: Student;
   class: SchoolClass;

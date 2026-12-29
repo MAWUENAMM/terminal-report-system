@@ -32,6 +32,7 @@ import { computeGradeNineMock, isGradeNineClass } from "@/lib/grade9-mock";
 
 import { noteContext, notesMatch } from "@/lib/report-notes";
 import { classAssessment } from "@/lib/class-sheets";
+import { canReportOn, canOpenReports } from "@/lib/dashboard-access";
 import { reportStatus, type ReportStatus } from "@/lib/reporting";
 
 type PreviewState = {
@@ -68,9 +69,7 @@ export default function Reports() {
   const [notes, setNotes] = useState<Record<string, string | number>>({});
 
   const leader = isLeader(w.profile.role);
-  const classes = w.classes.filter(
-    (c) => leader || c.class_teacher_id === w.profile.id,
-  );
+  const classes = w.classes.filter(c => canReportOn(w, c));
   const selected = classes.some((c) => c.id === classId)
     ? classId
     : classes[0]?.id || "";
@@ -87,7 +86,7 @@ export default function Reports() {
   const open = Boolean(term);
   const notesChanged = editingStudent && !notesMatch(w, term, editingStudent, notes);
   const assessment = selectedClass && classAssessment(w, selectedClass);
-  const expectedSubjectIds = assessment?.subjects.map(s => s.id) ?? [];
+  const expectedSubjectIds = assessment?.configured ? assessment.subjects.map(s => s.id) : [];
 
   const currentRows = (() => {
     const students = w.students.filter(
@@ -148,7 +147,7 @@ export default function Reports() {
     return [...keys.entries()].sort((a, b) => b[0].localeCompare(a[0]));
   }, [w.archives]);
 
-  if (!leader && !classes.length) return <Restricted />;
+  if (!canOpenReports(w)) return <Restricted />;
 
   const archives = w.archives
     .filter(
@@ -583,7 +582,7 @@ export default function Reports() {
                             </span>
                           </button>
                         </td>
-                        {earlyYears ? <td>{report.scores.filter(s => s.descriptiveAssessment).length} / {expectedSubjectIds.length}</td> : <><td>{snapshot.scores.length ? `${report.overallAverage.toFixed(1)}%` : "—"}</td>
+                        {earlyYears ? <td>{expectedSubjectIds.length ? `${report.scores.filter(s => s.descriptiveAssessment).length} / ${expectedSubjectIds.length}` : "Not configured"}</td> : <><td>{snapshot.scores.length ? `${report.overallAverage.toFixed(1)}%` : "—"}</td>
                         <td className="font-semibold">{report.overallGrade}</td>
                         <td>
                           {report.overallPosition
@@ -671,7 +670,7 @@ export default function Reports() {
                     </div>
                   </div>
 
-                  {earlyYears ? <p className="mt-4 text-sm">Assessed activities: {report.scores.filter(s => s.descriptiveAssessment).length} / {expectedSubjectIds.length}</p> : <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center">
+                  {earlyYears ? <p className="mt-4 text-sm">{expectedSubjectIds.length ? `Assessed activities ${report.scores.filter(s => s.descriptiveAssessment).length} / ${expectedSubjectIds.length}` : "Activities not configured"}</p> : <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center">
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Average</p>
                       <p className="mt-1 text-sm font-bold text-slate-900">

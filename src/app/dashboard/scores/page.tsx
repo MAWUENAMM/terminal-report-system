@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useWorkspace } from "@/components/workspace";
-import { PageHeader, Field, Empty } from "@/components/ui";
+import { PageHeader, Field, Empty, Restricted } from "@/components/ui";
+import { assignedSubjects, canOpenAssessment } from "@/lib/dashboard-access";
 import { browserClient } from "@/lib/supabase/client";
 import { fullName } from "@/lib/models";
 import { EARLY_YEARS_REMARKS, earlyYearsRemark, isEarlyYearsClass } from "@/lib/early-years";
@@ -25,16 +26,9 @@ export default function Scores() {
   const sbaMax = Number(w.school.sba_input_max) || 100;
   const cls = w.classes.find((c) => c.id === classId),
     earlyYears = isEarlyYearsClass(cls?.name || ""),
-    gradeNine = isGradeNineClass(cls?.name || ""),
-    canAll =
-      w.profile.role === "ADMIN" || cls?.class_teacher_id === w.profile.id;
-  const assignments = w.assignments.filter(
-      (a) =>
-        a.class_id === classId && (canAll || a.teacher_id === w.profile.id),
-    ),
-    subjects = w.subjects.filter(
-      (s) => s.active && assignments.some((a) => a.subject_id === s.id),
-    ),
+    gradeNine = isGradeNineClass(cls?.name || "");
+  if (!canOpenAssessment(w)) return <Restricted />;
+  const subjects = cls ? assignedSubjects(w, cls, "entry") : [],
     selected = subjects.some((s) => s.id === subjectId)
       ? subjectId
       : subjects[0]?.id || "";

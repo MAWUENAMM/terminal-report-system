@@ -3,7 +3,7 @@ import { build } from "esbuild";
 
 // Render real dashboard components in Chrome with an in-memory workspace.
 // Requests cannot reach Supabase, the SMS provider, or a payment service.
-async function mount(page: Page, component: "shell" | "scores" | "finance") {
+async function mount(page: Page, component: "shell" | "scores" | "finance" | "profile") {
   const entry = component === "shell"
     ? "import {DashboardShell as App} from './src/components/layout/DashboardShell'"
     : "import App from './src/app/dashboard/"+component+"/page'";
@@ -11,6 +11,7 @@ async function mount(page: Page, component: "shell" | "scores" | "finance") {
     "next/link": "export default 'a'",
     "next/image": "export default 'img'",
     "next/navigation": "export const usePathname=()=>'/dashboard'",
+    "@/lib/api": "export const staffAction=async body=>window.writes.push(body)",
     "@/lib/finance-reports": "export const downloadFinanceReport=()=>{},exportFinanceCsv=()=>{},reportRows=()=>[]",
     "@/lib/finance-sale-receipt": "export const calculateSaleSettlement=()=>null,downloadSaleDocument=()=>{}",
     "@/lib/finance-receipt": "export const ghs=String, dueFor=()=>({charged:200,paid:0,outstanding:200}), downloadFinanceReceipt=()=>{}",
@@ -31,7 +32,19 @@ async function mount(page: Page, component: "shell" | "scores" | "finance") {
         const [data,setData]=useState(initial);
         window.changeScope=kind=>setData(old=>kind==="assignment"?{...old,assignments:old.assignments.slice(1)}:
           {...old,school:{...old.school,current_term:2}});
-        return {data,busy:false,run:async task=>{await task();return true}};
+        return {data,busy:false,run:async task=>{
+          await task();
+          const last=window.writes.at(-1);
+          if (last?.name==="sms_save_my_preferences" || last?.action==="update_profile") {
+            setData(old=>{
+              const raw=last.args?.p_phone ?? last.phone;
+              const phone=raw===undefined?old.profile.phone:raw.replace(/^0/,"+233");
+              const sms_opt_in=last.args?.p_opt_in ?? (phone===old.profile.phone && old.profile.sms_opt_in);
+              return {...old,profile:{...old.profile,phone,sms_opt_in,full_name:last.full_name??old.profile.full_name}};
+            });
+          }
+          return true;
+        }};
       }`,
   };
   const app = await build({
@@ -46,6 +59,32 @@ async function mount(page: Page, component: "shell" | "scores" | "finance") {
   await page.goto("/");
   await page.addScriptTag({content:"window.process={env:{NODE_ENV:'production'}};"+app.outputFiles[0].text});
 }
+
+test("SMS consent survives a name edit and clears on a new destination", async ({page}) => {
+  await mount(page, "profile");
+  const phone = page.getByLabel("Phone", {exact:true});
+  const destination = page.getByLabel("Your Ghana mobile number");
+  const consent = page.getByRole("checkbox");
+  const save = page.getByRole("button", {name:"Save profile"});
+  await destination.fill("0241234567");
+  await consent.check();
+  await page.getByRole("button", {name:"Save SMS preferences"}).click();
+  await expect(phone).toHaveValue("+233241234567");
+  await expect(destination).toHaveValue("+233241234567");
+  await page.getByLabel("Full name").fill("Updated Name");
+  await save.click();
+  await expect(consent).toBeChecked();
+  expect(await page.evaluate(()=>Reflect.get(window,"writes").at(-1)))
+    .toEqual({action:"update_profile",full_name:"Updated Name"});
+  await phone.fill("0241234567");
+  await save.click();
+  await expect(consent).toBeChecked();
+  await phone.fill("0551234567");
+  await expect(consent).not.toBeChecked();
+  await save.click();
+  await expect(destination).toHaveValue("+233551234567");
+  await expect(consent).not.toBeChecked();
+});
 
 test("sidebar retains focus across typing and edits",async({page,isMobile})=>{
   await mount(page,"shell");

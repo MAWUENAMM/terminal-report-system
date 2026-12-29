@@ -34,6 +34,7 @@ import {
 import { useWorkspace } from "@/components/workspace";
 import { isLeader, roleNames } from "@/lib/models";
 import { classAssessment } from "@/lib/class-sheets";
+import { canBrowseClasses, canOpenAssessment, canOpenReports, canReportOn } from "@/lib/dashboard-access";
 import { currentSnapshot, reportStatus } from "@/lib/reporting";
 import { browserClient } from "@/lib/supabase/client";
 
@@ -380,7 +381,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     "/dashboard/profile",
   ].includes(path);
   const admin = w.profile.role === "ADMIN";
-  const ownClass = w.classes.some((c) => c.class_teacher_id === w.profile.id);
   const leader = isLeader(w.profile.role);
 
   const currentTerm = w.terms.find(
@@ -389,8 +389,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       term.term === w.school.current_term,
   );
 
-  const reportAttention = leader || ownClass ? w.classes.reduce((sum, cls) => {
-    if (!leader && cls.class_teacher_id !== w.profile.id) return sum;
+  const reportAttention = canOpenReports(w) ? w.classes.reduce((sum, cls) => {
+    if (!canReportOn(w, cls)) return sum;
     const assessment = classAssessment(w, cls);
     return sum + assessment.roster.filter(student => {
       const status = reportStatus(currentSnapshot(w, student, assessment));
@@ -443,13 +443,13 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       path: "/dashboard/students",
       label: "Learners",
       icon: Users,
-      show: w.profile.role !== "ACCOUNTANT",
+      show: canBrowseClasses(w),
     },
     {
       path: "/dashboard/classes",
       label: "Classes",
       icon: School,
-      show: w.profile.role !== "ACCOUNTANT",
+      show: canBrowseClasses(w),
     },
     {
       path: "/dashboard/subjects",
@@ -467,16 +467,13 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       path: "/dashboard/scores",
       label: "Assessment",
       icon: ClipboardList,
-      show:
-        admin ||
-        ownClass ||
-        w.assignments.some((a) => a.teacher_id === w.profile.id),
+      show: canOpenAssessment(w),
     },
     {
       path: "/dashboard/reports",
       label: "Reports & attendance",
       icon: FileText,
-      show: leader || ownClass,
+      show: canOpenReports(w),
     },
     {
       path: "/dashboard/terms",

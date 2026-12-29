@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { useWorkspace } from "@/components/workspace";
-import { PageHeader, Field, Modal, Empty } from "@/components/ui";
+import { PageHeader, Field, Modal, Empty, Restricted } from "@/components/ui";
+import { canBrowseClasses } from "@/lib/dashboard-access";
 import { saveRows, updateRow } from "@/lib/api";
 import { browserClient } from "@/lib/supabase/client";
 import { SCHOOL_ASSET_BUCKET, studentPhotoPath } from "@/lib/school-branding";
@@ -22,6 +23,7 @@ export default function Students() {
     [errors, setErrors] = useState<string[]>([]),
     [reading, setReading] = useState(false),
     [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
+  if (!canBrowseClasses(w)) return <Restricted />;
   const canManage = isLeader(w.profile.role),
     visible = filterSortStudents(w.students, {
       query, classId: classFilter, gender: genderFilter, order: nameSort,

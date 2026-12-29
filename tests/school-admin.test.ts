@@ -27,10 +27,12 @@ function fixture(
     rpcError?: boolean;
     profileActive?: boolean;
     mustChange?: boolean;
+    insertOutcome?: "failed" | "lost-response" | "unverified";
   } = {},
 ) {
   let handler!: (request: Request) => Promise<Response>;
   const mutations: string[] = [];
+  const writes: Record<string, unknown>[] = [];
   const rpcCalls: {
     name: string;
     args: Record<string, unknown>;
@@ -41,6 +43,7 @@ function fixture(
     auth_user_id: "user",
     school_id: "school",
     full_name: "Test",
+    phone: "+233241234567",
     role: "ADMIN",
     active: options.profileActive !== false,
     must_change_password: !!options.mustChange,
@@ -56,7 +59,8 @@ function fixture(
           mutations.push("createUser");
           return { data: { user: { id: "new-user" } }, error: null };
         },
-        deleteUser: async () => {
+        deleteUser: async (id: string) => {
+          assert.equal(id, "new-user");
           mutations.push("deleteUser");
           return { error: null };
         },
@@ -77,11 +81,27 @@ function fixture(
                 }
               : undefined;
       assert.notEqual(data, undefined, `Unexpected table access: ${table}`);
+      let newLogin = false;
       const query = {
+        insert: async (row: Record<string, unknown>) => {
+          writes.push(row);
+          if (options.insertOutcome === "lost-response") throw Error("Timeout");
+          return { error: options.insertOutcome ? { message: "Insert rejected" } : null };
+        },
+        update: (row: Record<string, unknown>) => {
+          writes.push(row);
+          return query;
+        },
         select: () => query,
-        eq: () => query,
+        eq: (col: string, id: string) => {
+          if (col === "auth_user_id" && id === "new-user") newLogin = true;
+          return query;
+        },
         single: async () => ({ data, error: null }),
-        maybeSingle: async () => ({ data, error: null }),
+        maybeSingle: async () => newLogin ? {
+          data: options.insertOutcome === "lost-response" ? { school_id: "school" } : null,
+          error: options.insertOutcome === "unverified" ? { message: "Offline" } : null,
+        } : { data, error: null },
       };
       return query;
     },
@@ -132,8 +152,48 @@ function fixture(
       }),
     );
   }
-  return { call, mutations, rpcCalls };
+  return { call, mutations, rpcCalls, writes };
 }
+
+const staff = { full_name: "Fictional Teacher", email: "new@example.invalid", role: "CLASS_TEACHER" };
+test("staff validation happens before Auth creation and a corrected retry stores a normalized phone", async () => {
+  const f = fixture();
+  for (const phone of ["123", 123, false, {}]) {
+    assert.equal((await f.call("create_staff", { ...staff, phone })).status, 400);
+  }
+  assert.deepEqual(f.mutations, []);
+  assert.equal(f.writes.length, 0);
+  assert.equal((await f.call("create_staff", { ...staff, phone: "024 123-4567" })).status, 200);
+  assert.deepEqual(f.mutations, ["createUser"]);
+  assert.equal(f.writes[0].phone, "+233241234567");
+  assert.equal(f.writes[0].must_change_password, true);
+  assert.equal("sms_opt_in" in f.writes[0], false);
+  const blank = fixture();
+  assert.equal((await blank.call("create_staff", { ...staff, phone: "" })).status, 200);
+  assert.equal(blank.writes[0].phone, null);
+});
+test("failed staff creation cleans up only an unlinked new identity", async () => {
+  for (const insertOutcome of ["failed", "lost-response", "unverified"] as const) {
+    const f = fixture({ insertOutcome });
+    const response = await f.call("create_staff", staff);
+    assert.equal(response.status, insertOutcome === "lost-response" ? 200 : 400);
+    assert.deepEqual(f.mutations, insertOutcome === "failed" ? ["createUser", "deleteUser"] : ["createUser"]);
+  }
+});
+test("profile and staff edits preserve consent on equivalent numbers, normalize changes, and allow clearing", async () => {
+  for (const action of ["update_profile", "update_staff"]) {
+    const f = fixture();
+    const edit = { staff_id: "profile", full_name: "Updated", role: "ADMIN", active: true };
+    for (const phone of [undefined, "0241234567", "+233241234567", "233241234567", "0551234567", ""]) {
+      assert.equal((await f.call(action, { ...edit, phone })).status, 200);
+    }
+    assert.ok(f.writes.slice(0, 4).every(row => !("phone" in row)));
+    assert.equal(f.writes[4].phone, "+233551234567");
+    assert.equal(f.writes[5].phone, null);
+    assert.equal((await f.call(action, { ...edit, phone: "123" })).status, 400);
+    assert.equal(f.writes.length, 6);
+  }
+});
 
 test("school management rejects missing, invalid and inactive identities", async () => {
   assert.equal((await fixture().call("create_school", {}, false)).status, 401);

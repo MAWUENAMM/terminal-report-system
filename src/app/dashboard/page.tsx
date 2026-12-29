@@ -23,7 +23,8 @@ import { earlyYearsRemark, isEarlyYearsClass } from "@/lib/early-years";
 import { classAssessment } from "@/lib/class-sheets";
 import { currentSnapshot, reportStatus } from "@/lib/reporting";
 import { gradeNineExamScore, isGradeNineClass } from "@/lib/grade9-mock";
-import { isLeader, roleNames } from "@/lib/models";
+import { roleNames } from "@/lib/models";
+import { canOpenAssessment, canOpenReports, canReportOn } from "@/lib/dashboard-access";
 
 const termName = (term: number) =>
   term === 1 ? "First Term" : term === 2 ? "Second Term" : "Third Term";
@@ -43,7 +44,12 @@ export default function Dashboard() {
 
   const activeStudents = w.students.filter((student) => student.status === "ACTIVE");
   const earlyClassIds = new Set(w.classes.filter(c => isEarlyYearsClass(c.name)).map(c => c.id));
-  const assessments = w.classes.map(cls => ({cls, ...classAssessment(w, cls)}));
+  const showReports = canOpenReports(w);
+  const showAssessment = canOpenAssessment(w);
+  const assessments = w.classes.map(cls => ({cls, ...classAssessment(w, cls, "progress")}));
+  const reportClasses = assessments.filter(({cls}) => canReportOn(w, cls));
+  const unconfigured = reportClasses.filter(a => !a.configured && a.roster.length);
+  const reportLearners = reportClasses.reduce((sum, a) => sum + a.roster.length, 0);
   const scores = assessments.flatMap(({cls, classScores}) => {
     if (earlyClassIds.has(cls.id)) return classScores.filter(s => earlyYearsRemark(s.descriptive_assessment));
     if (!isGradeNineClass(cls.name)) return classScores;
@@ -60,12 +66,12 @@ export default function Dashboard() {
     ? Math.min(100, Math.round((scores.length / expectedScoreRecords) * 100))
     : 0;
 
-  const readyReports = assessments.reduce((sum, assessment) => sum +
+  const readyReports = reportClasses.reduce((sum, assessment) => sum +
     assessment.roster.filter(student =>
       reportStatus(currentSnapshot(w, student, assessment)).key === "ready").length, 0);
 
-  const reportReadiness = activeStudents.length
-    ? Math.round((readyReports / activeStudents.length) * 100)
+  const reportReadiness = reportLearners
+    ? Math.round((readyReports / reportLearners) * 100)
     : 0;
 
   const classStats = w.classes
@@ -101,18 +107,25 @@ export default function Dashboard() {
     },
     {
       label: "Assessment completion",
-      value: String(assessmentCompletion) + "%",
-      helper: String(scores.length) + " of " + String(expectedScoreRecords || 0) + " expected score records",
+      value: expectedScoreRecords ? String(assessmentCompletion) + "%" : "—",
+      helper: expectedScoreRecords
+        ? String(scores.length) + " of " + String(expectedScoreRecords) + " expected score records"
+        : "No assigned scores due",
       icon: ClipboardCheck,
     },
-    {
+    showReports ? {
       label: "Reports ready",
       value: readyReports,
-      helper: String(reportReadiness) + "% of active learners",
+      helper: String(reportReadiness) + "% of learners in your reporting classes",
       icon: FileText,
+    } : {
+      label: "Subjects assigned",
+      value: new Set(assessments.flatMap(a => a.subjects.map(s => s.id))).size,
+      helper: "Across your classes",
+      icon: BookOpen,
     },
     {
-      label: "School average",
+      label: showReports ? "School average" : "Assigned subject average",
       value: numericScores.length ? schoolAverage.toFixed(1) + "%" : "—",
       helper: numericScores.length ? "Across numerical assessments only" : "No scores recorded yet",
       icon: TrendingUp,
@@ -180,7 +193,7 @@ export default function Dashboard() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {w.profile.role !== "HEADTEACHER" && (
+            {showAssessment && (
               <Link
                 href="/dashboard/scores"
                 className="inline-flex items-center gap-2 rounded-full bg-[var(--g-gold)] px-5 py-3 text-sm font-bold text-slate-950 transition hover:-translate-y-0.5"
@@ -188,8 +201,7 @@ export default function Dashboard() {
                 Open assessment <ArrowRight size={16} />
               </Link>
             )}
-            {(isLeader(w.profile.role) ||
-              w.classes.some((cls) => cls.class_teacher_id === w.profile.id)) && (
+            {showReports && (
               <Link
                 href="/dashboard/reports"
                 className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15"
@@ -226,7 +238,16 @@ export default function Dashboard() {
         ))}
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[1.45fr_.8fr]">
+      {unconfigured.length > 0 && (
+        <p className="surface rounded-2xl p-4 text-sm">
+          No active subjects assigned for {unconfigured.map(a => a.cls.name).join(", ")}.
+          {" "}These classes are excluded from assessment completion.{" "}
+          {w.profile.role === "ADMIN"
+            ? <Link className="font-semibold underline" href="/dashboard/subjects">Assign subjects</Link>
+            : "Ask a school administrator to assign subjects."}
+        </p>
+      )}
+      <section className={showReports ? "grid gap-5 xl:grid-cols-[1.45fr_.8fr]" : "grid gap-5"}>
         <article
           className="dashboard-reveal surface rounded-2xl p-5 sm:p-6"
           style={{ animationDelay: "340ms" }}
@@ -241,12 +262,12 @@ export default function Dashboard() {
                 Average of the score records currently entered for each class.
               </p>
             </div>
-            <Link
+            {showReports && <Link
               href="/dashboard/reports"
               className="text-xs font-bold text-emerald-700 hover:underline"
             >
               Open reports →
-            </Link>
+            </Link>}
           </div>
 
           {classStats.length ? (
@@ -281,7 +302,7 @@ export default function Dashboard() {
           )}
         </article>
 
-        <article
+        {showReports && <article
           className="dashboard-reveal surface rounded-2xl p-5 sm:p-6"
           style={{ animationDelay: "410ms" }}
         >
@@ -315,11 +336,11 @@ export default function Dashboard() {
             <div className="min-w-0 space-y-3 text-sm">
               <div className="flex items-center justify-between gap-5">
                 <span className="text-muted">Reports ready</span>
-                <strong className="tabular-nums">{readyReports}/{activeStudents.length}</strong>
+                <strong className="tabular-nums">{readyReports}/{reportLearners}</strong>
               </div>
               <div className="flex items-center justify-between gap-5">
                 <span className="text-muted">Assessment</span>
-                <strong className="tabular-nums">{assessmentCompletion}%</strong>
+                <strong className="tabular-nums">{expectedScoreRecords ? assessmentCompletion + "%" : "—"}</strong>
               </div>
               <div className="flex items-center justify-between gap-5">
                 <span className="text-muted">Term status</span>
@@ -337,7 +358,7 @@ export default function Dashboard() {
               </p>
             </div>
           </div>
-        </article>
+        </article>}
       </section>
 
       <section className="grid gap-5 xl:grid-cols-2">
@@ -354,7 +375,10 @@ export default function Dashboard() {
           </div>
 
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {quickActions.map(([href, label, Icon]) => {
+            {quickActions.filter(([href]) =>
+              (href !== "/dashboard/reports" || showReports) &&
+              (href !== "/dashboard/scores" || showAssessment)
+            ).map(([href, label, Icon]) => {
               const C = Icon as typeof Users;
               return (
                 <Link

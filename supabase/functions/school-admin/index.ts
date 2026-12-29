@@ -31,12 +31,20 @@ function email(x: unknown) {
   return e;
 }
 function normalizedPhone(input: unknown) {
-  const raw = typeof input === "string" ? input.trim().replace(/[\s()-]/g, "") : "";
+  if (input == null) return null;
+  if (typeof input !== "string") throw new Error("Enter a valid Ghana mobile number.");
+  const raw = input.trim().replace(/[\s()-]/g, "");
   if (!raw) return null;
   if (/^0[25]\d{8}$/.test(raw)) return "+233" + raw.slice(1);
   if (/^233[25]\d{8}$/.test(raw)) return "+" + raw;
   if (/^\+233[25]\d{8}$/.test(raw)) return raw;
   throw new Error("Enter a valid Ghana mobile number, e.g. 0241234567.");
+}
+// Omitted values leave the stored number and its SMS consent untouched.
+function phoneChange(input: unknown, current: string | null) {
+  if (input === undefined || input === current) return {};
+  const phone = normalizedPhone(input);
+  return phone === current ? {} : { phone };
 }
 function password() {
   return "Edu!" + crypto.randomUUID().replaceAll("-", "").slice(0, 20);
@@ -344,7 +352,7 @@ Deno.serve(async (request) => {
         .from("school_users")
         .update({
           full_name: value(body.full_name),
-          phone: typeof body.phone === "string" ? body.phone.slice(0, 35) : "",
+          ...phoneChange(body.phone, profile.phone),
         })
         .eq("id", profile.id);
       check(error);
@@ -360,19 +368,35 @@ Deno.serve(async (request) => {
         name = value(body.full_name),
         role = value(body.role);
       if (!roles.includes(role)) throw new Error("Choose a valid staff role.");
+      const phone = normalizedPhone(body.phone);
       const identity = await createIdentity(address, name);
-      const { error } = await service.from("school_users").insert({
-        auth_user_id: identity.user.id,
-        school_id: profile.school_id,
-        full_name: name,
-        email: address,
-        role,
-        phone: normalizedPhone(body.phone),
-        must_change_password: true,
-      });
-      if (error) {
-        await service.auth.admin.deleteUser(identity.user.id);
+      try {
+        const { error } = await service.from("school_users").insert({
+          auth_user_id: identity.user.id,
+          school_id: profile.school_id,
+          full_name: name,
+          email: address,
+          role,
+          phone,
+          must_change_password: true,
+        });
         check(error);
+      } catch (cause) {
+        // A lost response can follow a committed insert. Only clean up an
+        // identity created here after confirming that it has no staff record.
+        const { data: saved, error: lookupError } = await service
+          .from("school_users")
+          .select("school_id")
+          .eq("auth_user_id", identity.user.id)
+          .maybeSingle();
+        if (lookupError || (saved && saved.school_id !== profile.school_id))
+          throw new Error("Staff account status could not be verified. Check the staff list before retrying.");
+        if (!saved) {
+          const { error: cleanupError } = await service.auth.admin.deleteUser(identity.user.id);
+          if (cleanupError)
+            throw new Error("Staff creation failed and the new login needs administrator review.");
+          throw cause;
+        }
       }
       return reply({
         email: address,
@@ -394,8 +418,10 @@ Deno.serve(async (request) => {
         throw new Error("Another administrator must change your own access.");
       const { error } = await service
         .from("school_users")
-        .update({ full_name: value(body.full_name), role, active: body.active,
-          phone: normalizedPhone(body.phone ?? target.phone) })
+        .update({
+          full_name: value(body.full_name), role, active: body.active,
+          ...phoneChange(body.phone, target.phone),
+        })
         .eq("id", target.id)
         .eq("school_id", profile.school_id);
       check(error);

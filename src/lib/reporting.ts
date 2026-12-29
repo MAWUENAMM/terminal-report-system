@@ -23,7 +23,7 @@ export function reportStatus(snapshot: ReportSnapshot): ReportStatus {
   ).map(s => s.subject_id)).size;
   const missing: string[] = [];
 
-  if (!expectedSubjects) missing.push("class subjects");
+  if (!expectedSubjects || snapshot.subjectsConfigured === false) missing.push("class subjects");
   else if (scoredSubjects < expectedSubjects)
     missing.push(`${expectedSubjects - scoredSubjects} subject score${expectedSubjects - scoredSubjects === 1 ? "" : "s"}`);
 
@@ -47,7 +47,7 @@ export function currentSnapshot(
   assessment?: ReturnType<typeof classAssessment>,
 ): ReportSnapshot {
   const group = w.classes.find(c => c.id === student.class_id)!;
-  const {subjects, classScores, roster} = assessment ?? classAssessment(w, group);
+  const {subjects, classScores, roster, configured} = assessment ?? classAssessment(w, group);
   const current = (r: { academic_year: string; term: number }) =>
     r.academic_year === w.school.academic_year &&
     r.term === w.school.current_term;
@@ -55,6 +55,7 @@ export function currentSnapshot(
     school: w.school,
     student,
     class: group,
+    subjectsConfigured: configured,
     subjects,
     scores: classScores.filter(s => s.student_id === student.id),
     attendance:

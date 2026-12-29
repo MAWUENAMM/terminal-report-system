@@ -7,12 +7,26 @@ import { useWorkspace } from "@/components/workspace";
 import { PageHeader, Field } from "@/components/ui";
 import { staffAction } from "@/lib/api";
 import { roleNames } from "@/lib/models";
+
+// Compare local and international spellings without inheriting consent
+// when a user starts entering a different destination.
+function phoneKey(value: string) {
+  return value.replace(/[\s()-]/g, "").replace(/^(?:0|\+?233)([25]\d{8})$/, "+233$1");
+}
+
 export default function Profile() {
   const { data: w, run, busy } = useWorkspace(),
-    [name, setName] = useState(w.profile.full_name),
-    [phone, setPhone] = useState(w.profile.phone || ""),
-    [smsPhone, setSmsPhone] = useState(w.profile.phone || ""),
-    [smsEnabled, setSmsEnabled] = useState(Boolean(w.profile.sms_opt_in));
+    [name, setName] = useState<string | null>(null),
+    [draft, setDraft] = useState<{ phone: string; enabled: boolean; source: string } | null>(null);
+  const savedPhone = w.profile.phone || "";
+  const source = JSON.stringify([w.profile.id, savedPhone, w.profile.sms_opt_in]);
+  const current = draft?.source === source ? draft : null;
+  const phone = current?.phone ?? savedPhone;
+  const smsEnabled = current?.enabled ?? Boolean(w.profile.sms_opt_in);
+  const changed = phoneKey(phone) !== phoneKey(savedPhone);
+  function editPhone(next: string) {
+    setDraft({ phone: next, enabled: phoneKey(phone) === phoneKey(next) && smsEnabled, source });
+  }
   const canReceiveSMS = w.profile.role === "ADMIN" || w.profile.role === "ACCOUNTANT";
   return (
     <>
@@ -26,18 +40,27 @@ export default function Profile() {
         className="surface max-w-2xl space-y-5 rounded-2xl p-6"
         onSubmit={async (e) => {
           e.preventDefault();
-          await run(
+          const saved = await run(
             () =>
-              staffAction({ action: "update_profile", full_name: name, phone }),
+              staffAction({
+                action: "update_profile",
+                full_name: name ?? w.profile.full_name,
+                ...(changed ? { phone } : {}),
+              }),
             "Profile updated.",
           );
+          if (saved) {
+            setName(null);
+            setDraft(null);
+          }
         }}
       >
         <Field label="Full name">
           <input
             className="field"
             required
-            value={name}
+            disabled={busy}
+            value={name ?? w.profile.full_name}
             maxLength={150}
             onChange={(e) => setName(e.target.value)}
           />
@@ -45,11 +68,18 @@ export default function Profile() {
         <Field label="Phone">
           <input
             className="field"
+            type="tel"
+            disabled={busy}
             value={phone}
             maxLength={35}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => editPhone(e.target.value)}
           />
         </Field>
+        {canReceiveSMS && changed && (
+          <p className="text-sm text-muted">
+            Saving a different number here switches off payment alerts. Use Save SMS preferences below to opt in for the new number.
+          </p>
+        )}
         <p className="text-sm">
           Email: <strong>{w.profile.email}</strong>
         </p>
@@ -82,24 +112,25 @@ export default function Profile() {
             event.preventDefault();
             const saved = await run(async () => {
               const { error } = await browserClient().rpc("sms_save_my_preferences", {
-                p_phone: smsPhone,
+                p_phone: phone,
                 p_opt_in: smsEnabled,
               });
               if (error) throw new Error(error.message);
             }, smsEnabled
               ? "Phone number and SMS preference saved."
               : "Payment SMS notifications switched off.");
-            if (saved) setPhone(smsPhone);
+            if (saved) setDraft(null);
           }}>
             <Field label="Your Ghana mobile number">
               <input className="field" type="tel" autoComplete="tel"
                 placeholder="0241234567 or +233241234567"
-                maxLength={35} value={smsPhone}
-                onChange={e => setSmsPhone(e.target.value)}/>
+                maxLength={35} value={phone} disabled={busy}
+                onChange={e => editPhone(e.target.value)}/>
             </Field>
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-emerald-100 bg-emerald-50/70 p-4 text-sm">
               <input type="checkbox" className="mt-1 h-4 w-4"
-                checked={smsEnabled} onChange={e=>setSmsEnabled(e.target.checked)}/>
+                disabled={busy} checked={smsEnabled}
+                onChange={e=>setDraft({phone, enabled:e.target.checked, source})}/>
               <span>
                 <strong>Enable payment SMS alerts on my phone</strong>
                 <span className="mt-1 block leading-5 text-muted">

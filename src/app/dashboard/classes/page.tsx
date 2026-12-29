@@ -1,13 +1,15 @@
 "use client";
 import { useState } from "react";
 import { useWorkspace } from "@/components/workspace";
-import { PageHeader, Field, Modal, Empty } from "@/components/ui";
+import { PageHeader, Field, Modal, Empty, Restricted } from "@/components/ui";
+import { canBrowseClasses } from "@/lib/dashboard-access";
 import { saveRows, deleteRow } from "@/lib/api";
 import { isLeader, type SchoolClass, type Level } from "@/lib/models";
 export default function Classes() {
   const { data: w, run, busy } = useWorkspace(),
     [draft, setDraft] = useState<Partial<SchoolClass> | null>(null);
   const canManage = isLeader(w.profile.role);
+  if (!canBrowseClasses(w)) return <Restricted />;
   return (
     <>
       <PageHeader

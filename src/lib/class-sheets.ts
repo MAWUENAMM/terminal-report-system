@@ -1,4 +1,5 @@
 import { earlyYearsRemark, isEarlyYearsClass } from "./early-years";
+import { assignedSubjects } from "./dashboard-access";
 import { computePositions } from "./grading";
 import { aggregatePositions, computeGradeNineMock, gradeNineExamScore, isGradeNineClass } from "./grade9-mock";
 import { fullName, type School, type SchoolClass, type Score, type Student, type Subject, type Workspace } from "./models";
@@ -48,7 +49,7 @@ export type ClassResultSheet = {
 
 const oneDecimal = (n: number) => Math.round((n + Number.EPSILON) * 10) / 10;
 
-export function classAssessment(workspace: Workspace, classGroup: SchoolClass) {
+export function classAssessment(workspace: Workspace, classGroup: SchoolClass, mode: "report" | "progress" = "report") {
   const classId = classGroup.id;
   const roster = workspace.students.filter(s => s.school_id === workspace.school.id &&
     s.class_id === classId && s.status === "ACTIVE");
@@ -56,7 +57,9 @@ export function classAssessment(workspace: Workspace, classGroup: SchoolClass) {
   const assigned = new Set(workspace.assignments
     .filter((a) => a.class_id === classId && a.school_id === workspace.school.id)
     .map((a) => a.subject_id));
-  const subjects = workspace.subjects
+  // Preserve legacy report data when assignments have been removed. Only
+  // explicit assignments count toward live completion and report readiness.
+  const subjects = mode === "progress" ? assignedSubjects(workspace, classGroup, mode) : workspace.subjects
     .filter((s) =>
       s.active && s.school_id === workspace.school.id &&
       (assigned.size ? assigned.has(s.id) : s.level === "ALL" || s.level === classGroup.level),
@@ -70,7 +73,7 @@ export function classAssessment(workspace: Workspace, classGroup: SchoolClass) {
     score.term === workspace.school.current_term &&
     subjectIds.has(score.subject_id) && active.has(score.student_id),
   );
-  return {subjects, classScores, roster};
+  return { subjects, classScores, roster, configured: assigned.size > 0 && subjects.length > 0 };
 }
 
 export function buildClassResultSheet(workspace: Workspace, classId: string): ClassResultSheet {
