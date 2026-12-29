@@ -79,7 +79,7 @@ test("assessment bulk saves omit surrogate IDs for both descriptive and numeric 
   assert.doesNotMatch(payload,/\bid\s*:\s*(?:existing|scoreFor)/);
   assert.doesNotMatch(payload,/\.\.\.\(existing\s*\?/);
   assert.ok(source.includes('browserClient().rpc("save_assessment_drafts"'));
-  const migration=readFileSync("supabase/migrations/20261229163752_align_term_reports_and_transcripts.sql","utf8");
+  const migration=readFileSync("supabase/migrations/20261229172451_align_term_reports_and_transcripts.sql","utf8");
   assert.match(migration,/on conflict\(student_id,subject_id,term,academic_year\) do update/i);
   assert.match(migration,/insert into public\.scores\(school_id,student_id,class_id,subject_id,academic_year,term,/i);
 });
