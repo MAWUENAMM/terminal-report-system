@@ -48,12 +48,11 @@ export type ClassResultSheet = {
 
 const oneDecimal = (n: number) => Math.round((n + Number.EPSILON) * 10) / 10;
 
-export function buildClassResultSheet(workspace: Workspace, classId: string): ClassResultSheet {
-  const classGroup = workspace.classes.find((c) => c.id === classId && c.school_id === workspace.school.id);
-  if (!classGroup) throw new Error("Select a class assigned to this school.");
-  const gradeNine = isGradeNineClass(classGroup.name);
-  const earlyYears = isEarlyYearsClass(classGroup.name);
-
+export function classAssessment(workspace: Workspace, classGroup: SchoolClass) {
+  const classId = classGroup.id;
+  const roster = workspace.students.filter(s => s.school_id === workspace.school.id &&
+    s.class_id === classId && s.status === "ACTIVE");
+  const active = new Set(roster.map(s => s.id));
   const assigned = new Set(workspace.assignments
     .filter((a) => a.class_id === classId && a.school_id === workspace.school.id)
     .map((a) => a.subject_id));
@@ -69,13 +68,23 @@ export function buildClassResultSheet(workspace: Workspace, classId: string): Cl
     score.class_id === classId &&
     score.academic_year === workspace.school.academic_year &&
     score.term === workspace.school.current_term &&
-    subjectIds.has(score.subject_id),
+    subjectIds.has(score.subject_id) && active.has(score.student_id),
   );
+  return {subjects, classScores, roster};
+}
+
+export function buildClassResultSheet(workspace: Workspace, classId: string): ClassResultSheet {
+  const classGroup = workspace.classes.find((c) => c.id === classId && c.school_id === workspace.school.id);
+  if (!classGroup) throw new Error("Select a class assigned to this school.");
+  const gradeNine = isGradeNineClass(classGroup.name);
+  const earlyYears = isEarlyYearsClass(classGroup.name);
+
+  const {subjects, classScores, roster} = classAssessment(workspace, classGroup);
   const scoreIndex = new Map<string, Score>();
   for (const score of classScores) scoreIndex.set(`${score.student_id}:${score.subject_id}`, score);
 
   const rows: ClassResultRow[] = filterSortStudents(
-    workspace.students.filter((s) => s.school_id === workspace.school.id && s.class_id === classId && s.status === "ACTIVE"),
+    roster,
     { order: "az" },
   ).map((student) => {
     const bySubject = new Map<string, number>();

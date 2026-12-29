@@ -2,11 +2,15 @@
 import {
   createContext,
   useCallback,
+  useMemo,
+  useRef,
   useContext,
   useEffect,
   useState,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
+import { historyForPath, refreshQueue, saveAndRefresh } from "@/lib/workspace-refresh";
 import { browserClient } from "@/lib/supabase/client";
 import type { Profile, Workspace } from "@/lib/models";
 type Context = {
@@ -61,20 +65,28 @@ export function WorkspaceProvider({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
-  const refresh = useCallback(async () => {
+  const { archives: needArchives, events: needEvents } = historyForPath(usePathname());
+  const scope = profile.auth_user_id + ":" + needArchives + ":" + needEvents;
+  const [loadedScope, setLoadedScope] = useState("");
+  const [warning, setWarning] = useState("");
+  const writing = useRef(false);
+  const activeScope = useRef(scope);
+  const load = useCallback(async () => {
+    if (activeScope.current !== scope) return;
     const client = browserClient();
     const { data: p, error: pError } = await client
       .from("school_users")
       .select("*")
       .eq("auth_user_id", profile.auth_user_id)
-      .single();
-    if (pError || !p?.active) {
+      .maybeSingle();
+    if (pError) throw new Error(pError.message);
+    if (!p?.active) {
       await client.auth.signOut();
-      window.location.assign("/login?error=inactive");
+      window.location.replace("/login?error=inactive");
       return;
     }
     if (p.must_change_password) {
-      window.location.assign("/account/password");
+      window.location.replace("/account/password");
       return;
     }
     const school = await client
@@ -91,7 +103,7 @@ export function WorkspaceProvider({
     if (operatorError) throw new Error(operatorError.message);
     if ((!school.data.active || school.data.deleted_at) && !operator) {
       setData(null);
-      window.location.assign("/school-inactive");
+      window.location.replace("/school-inactive");
       return;
     }
     const results = await Promise.all([
@@ -105,8 +117,8 @@ export function WorkspaceProvider({
       all("affective_records", school.data),
       all("remarks", school.data),
       all("academic_terms"),
-      all("report_archives"),
-      all("term_events"),
+      needArchives ? all("report_archives") : [],
+      needEvents ? all("term_events") : [],
     ]);
     const [
       staff,
@@ -123,6 +135,9 @@ export function WorkspaceProvider({
       termEvents,
     ] = results;
 
+    if (activeScope.current !== scope) return;
+    setLoadedScope(scope);
+    setWarning("");
     setData({
       profile: p,
       school: school.data,
@@ -140,15 +155,23 @@ export function WorkspaceProvider({
       termEvents,
       operator: !!operator,
     } as Workspace);
-  }, [profile.auth_user_id]);
+  }, [profile.auth_user_id, scope, needArchives, needEvents]);
+  const schedule = useMemo(() => refreshQueue(), []);
+  const refresh = useCallback(() => schedule(load), [schedule, load]);
+  const retry = useCallback(() => {
+    void refresh().catch(e => {
+      if (activeScope.current === scope) setWarning(e.message || "Could not refresh records.");
+    });
+  }, [refresh, scope]);
   useEffect(() => {
-    // Data is fetched asynchronously; no state update happens during effect setup.
-    void Promise.resolve()
-      .then(refresh)
-      .catch((e) => setError(e.message));
+    activeScope.current = scope;
+    // Route transitions require the newly selected datasets even when the
+    // previous screen is still refreshing.
+    void schedule(load, true).catch(e => {
+      if (activeScope.current === scope) setWarning(e.message || "Could not load records.");
+    });
     const focus = () => {
-      if (document.hidden) return;
-      void refresh().catch((e) => setError(e.message));
+      if (!document.hidden) retry();
     };
     window.addEventListener("focus", focus);
     const id = setInterval(focus, 30000);
@@ -156,18 +179,23 @@ export function WorkspaceProvider({
       window.removeEventListener("focus", focus);
       clearInterval(id);
     };
-  }, [refresh]);
+  }, [retry, scope, schedule, load]);
   async function run(
     task: () => Promise<unknown>,
     success = "Saved successfully.",
   ) {
+    if (writing.current) return false;
+    writing.current = true;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await task();
-      await refresh();
-      setNotice(success);
+      const result = await saveAndRefresh(task, async () => {
+        if (activeScope.current === scope) await schedule(load, true);
+      });
+      if (result === "saved")
+        setWarning(success + " Records could not be refreshed. Refresh only to see the latest data.");
+      else setNotice(success);
       return true;
     } catch (e) {
       setError(
@@ -177,6 +205,7 @@ export function WorkspaceProvider({
       );
       return false;
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   }
@@ -188,18 +217,18 @@ export function WorkspaceProvider({
     }, error ? 9000 : 4500);
     return () => window.clearTimeout(timeout);
   }, [notice, error]);
-  if (!data)
+  if (!data || loadedScope !== scope)
     return (
       <div className="mx-auto max-w-xl p-10">
         <h1 className="page-title">Opening your workspace</h1>
-        {error ? (
+        {warning ? (
           <>
             <p role="alert" className="mt-4 text-red-700">
-              {error}
+              {warning}
             </p>
             <button
               className="btn-primary mt-4"
-              onClick={() => void refresh().catch((e) => setError(e.message))}
+              onClick={retry}
             >
               Try again
             </button>
@@ -213,18 +242,20 @@ export function WorkspaceProvider({
     );
   return (
     <WorkspaceContext.Provider value={{ data, refresh, busy, run }}>
-      {(error || notice) && (
+      {(error || warning || notice) && (
         <div
-          className={`fixed bottom-5 left-1/2 z-[100] w-[min(92vw,640px)] -translate-x-1/2 rounded-xl border px-5 py-4 shadow-xl ${error ? "border-red-200 bg-red-50 text-red-800" : "border-green-200 bg-green-50 text-green-900"}`}
-          role={error ? "alert" : "status"}
+          className={`fixed bottom-5 left-1/2 z-[100] w-[min(92vw,640px)] -translate-x-1/2 rounded-xl border px-5 py-4 shadow-xl ${error || warning ? "border-red-200 bg-red-50 text-red-800" : "border-green-200 bg-green-50 text-green-900"}`}
+          role={error || warning ? "alert" : "status"}
         >
           <div className="flex items-start justify-between gap-4">
-            <span>{error || notice}</span>
+            <span>{error || warning || notice}</span>
+            {warning && <button className="underline" disabled={busy} onClick={retry}>Refresh records</button>}
             <button
               aria-label="Dismiss message"
               onClick={() => {
                 setError("");
                 setNotice("");
+                setWarning("");
               }}
             >
               ✕

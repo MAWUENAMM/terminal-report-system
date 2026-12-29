@@ -32,7 +32,7 @@ export default function Password() {
           try {
             await staffAction({ action: "set_password", password });
             await browserClient().auth.signOut();
-            window.location.assign("/login?updated=1");
+            window.location.replace("/login?updated=1");
           } catch (e) {
             setError(
               e instanceof Error ? e.message : "Password could not be updated.",

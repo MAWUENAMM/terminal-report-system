@@ -1,8 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { supabaseKey, supabaseUrl } from "@/lib/supabase/config";
+import { configured, supabaseKey, supabaseUrl } from "@/lib/supabase/config";
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
+  if (!configured) {
+    // Let route handlers return 405 for unsupported methods.
+    if (request.nextUrl.pathname === "/auth/login" && request.method === "GET") return response;
+    const redirect = NextResponse.redirect(new URL("/login", request.url), 303);
+    redirect.headers.set("Cache-Control", "private, no-store");
+    return redirect;
+  }
   const client = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll: () => request.cookies.getAll(),

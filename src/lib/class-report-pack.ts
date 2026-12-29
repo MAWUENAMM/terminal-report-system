@@ -1,3 +1,5 @@
+import { classAssessment } from "./class-sheets";
+import { printableLogo } from "./report-logo";
 import { jsPDF } from "jspdf";
 import { generateReportPDF } from "./report-pdf";
 import { currentSnapshot, reportData } from "./reporting";
@@ -22,18 +24,14 @@ export async function downloadClassReportPack(w: Workspace, classId: string) {
     .sort((a, b) => fullName(a).localeCompare(fullName(b), "en", { sensitivity: "base" }));
   if (!students.length) throw new Error("This class has no active learners.");
 
-  let logo: string | null = null;
-  const logoUrl = await resolveSchoolAssetUrl(w.school.logo_url);
-  if (logoUrl) {
-    try { logo = await imageUrlToPngDataUrl(logoUrl); }
-    catch { /* The printed school name is retained when a logo cannot be decoded. */ }
-  }
+  const logo = await printableLogo(w.school.logo_url, resolveSchoolAssetUrl, imageUrlToPngDataUrl);
+  const assessment = classAssessment(w, cls);
 
   let combined: jsPDF | undefined;
   for (const learner of students) {
-    const snap = currentSnapshot(w, learner);
+    const snap = currentSnapshot(w, learner, assessment);
     const { data, subjects } = reportData(snap);
-    if (logo) data.school.logoUrl = logo;
+    data.school.logoUrl = logo;
     if (learner.photo_url) {
       try {
         const url = await resolveSchoolAssetUrl(learner.photo_url);

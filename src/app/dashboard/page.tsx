@@ -20,6 +20,9 @@ import {
 import { useWorkspace } from "@/components/workspace";
 import { Empty } from "@/components/ui";
 import { earlyYearsRemark, isEarlyYearsClass } from "@/lib/early-years";
+import { classAssessment } from "@/lib/class-sheets";
+import { currentSnapshot, reportStatus } from "@/lib/reporting";
+import { gradeNineExamScore, isGradeNineClass } from "@/lib/grade9-mock";
 import { isLeader, roleNames } from "@/lib/models";
 
 const termName = (term: number) =>
@@ -40,69 +43,26 @@ export default function Dashboard() {
 
   const activeStudents = w.students.filter((student) => student.status === "ACTIVE");
   const earlyClassIds = new Set(w.classes.filter(c => isEarlyYearsClass(c.name)).map(c => c.id));
-  const scores = w.scores.filter(
-    (score) =>
-      score.academic_year === w.school.academic_year &&
-      score.term === w.school.current_term && (!earlyClassIds.has(score.class_id) || earlyYearsRemark(score.descriptive_assessment)),
-  );
-
+  const assessments = w.classes.map(cls => ({cls, ...classAssessment(w, cls)}));
+  const scores = assessments.flatMap(({cls, classScores}) => {
+    if (earlyClassIds.has(cls.id)) return classScores.filter(s => earlyYearsRemark(s.descriptive_assessment));
+    if (!isGradeNineClass(cls.name)) return classScores;
+    return classScores.flatMap(score => {
+      const total = gradeNineExamScore(score.exam_raw);
+      return total === null ? [] : [{...score, total}];
+    });
+  });
   const numericScores = scores.filter(s => !earlyClassIds.has(s.class_id));
-  const expectedSubjects = new Map<string, number>();
-  for (const cls of w.classes) {
-    const assigned = new Set(
-      w.assignments
-        .filter((assignment) => assignment.class_id === cls.id)
-        .map((assignment) => assignment.subject_id),
-    );
-    const fallback = w.subjects.filter(
-      (subject) =>
-        subject.active &&
-        (subject.level === "ALL" || subject.level === cls.level),
-    );
-    expectedSubjects.set(cls.id, assigned.size || fallback.length);
-  }
-
-  const expectedScoreRecords = w.classes.reduce((total, cls) => {
-    const learners = activeStudents.filter((student) => student.class_id === cls.id).length;
-    return total + learners * (expectedSubjects.get(cls.id) || 0);
-  }, 0);
+  const expectedScoreRecords = assessments.reduce((sum, {subjects, roster}) =>
+    sum + subjects.length * roster.length, 0);
 
   const assessmentCompletion = expectedScoreRecords
     ? Math.min(100, Math.round((scores.length / expectedScoreRecords) * 100))
     : 0;
 
-  const readyReports = activeStudents.filter((student) => {
-    const expected = expectedSubjects.get(student.class_id) || 0;
-    const studentScores = scores.filter((score) => score.student_id === student.id);
-    const scoredSubjects = new Set(studentScores.map((score) => score.subject_id)).size;
-    const attendance = w.attendance.find(
-      (item) =>
-        item.student_id === student.id &&
-        item.academic_year === w.school.academic_year &&
-        item.term === w.school.current_term,
-    );
-    const affective = w.affective.find(
-      (item) =>
-        item.student_id === student.id &&
-        item.academic_year === w.school.academic_year &&
-        item.term === w.school.current_term,
-    );
-    const remark = w.remarks.find(
-      (item) =>
-        item.student_id === student.id &&
-        item.academic_year === w.school.academic_year &&
-        item.term === w.school.current_term,
-    );
-
-    return (
-      expected > 0 &&
-      scoredSubjects >= expected &&
-      Boolean(attendance) &&
-      Boolean(affective) &&
-      Boolean(remark?.class_teacher_remark?.trim()) &&
-      Boolean(remark?.headteacher_remark?.trim())
-    );
-  }).length;
+  const readyReports = assessments.reduce((sum, assessment) => sum +
+    assessment.roster.filter(student =>
+      reportStatus(currentSnapshot(w, student, assessment)).key === "ready").length, 0);
 
   const reportReadiness = activeStudents.length
     ? Math.round((readyReports / activeStudents.length) * 100)

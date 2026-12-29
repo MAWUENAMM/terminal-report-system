@@ -73,12 +73,15 @@ test("historical snapshots created before descriptive assessments retain origina
 // Including id in only some rows makes PostgREST include it for the whole batch.
 test("assessment bulk saves omit surrogate IDs for both descriptive and numeric rows",()=>{
   const source=readFileSync("src/app/dashboard/scores/page.tsx","utf8");
-  const payload=source.slice(source.indexOf("const rows = Object.entries(edits).map"),source.indexOf("await saveRows("));
+  const payload=source.slice(source.indexOf("const rows = Object.entries(edits).map"),source.indexOf('browserClient().rpc("save_assessment_drafts"'));
   assert.ok(payload.includes("descriptive_assessment: remark"));
   assert.ok(payload.includes("sba_raw: a"));
   assert.doesNotMatch(payload,/\bid\s*:\s*(?:existing|scoreFor)/);
   assert.doesNotMatch(payload,/\.\.\.\(existing\s*\?/);
-  assert.ok(source.includes('"student_id,subject_id,term,academic_year"'));
+  assert.ok(source.includes('browserClient().rpc("save_assessment_drafts"'));
+  const migration=readFileSync("supabase/migrations/20261229163752_align_term_reports_and_transcripts.sql","utf8");
+  assert.match(migration,/on conflict\(student_id,subject_id,term,academic_year\) do update/i);
+  assert.match(migration,/insert into public\.scores\(school_id,student_id,class_id,subject_id,academic_year,term,/i);
 });
 
 test("Crèche and Nursery heading clears the learner rectangle without reducing the 17-row table font", () => {

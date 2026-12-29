@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -298,13 +299,13 @@ export default function Settings() {
               <div className="relative grid min-h-56 place-items-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6">
                 {(logoPreview || logoUrl) ? (
                   <>
-                    <img
+                    <Image unoptimized width={160} height={160}
                       src={logoPreview || logoUrl || ""}
                       alt={`${w.school.name} logo preview`}
                       className="max-h-40 max-w-[80%] object-contain"
                     />
                     <div className="pointer-events-none absolute inset-0 grid place-items-center opacity-[0.04]">
-                      <img
+                      <Image unoptimized width={160} height={160}
                         src={logoPreview || logoUrl || ""}
                         alt=""
                         className="h-4/5 w-4/5 object-contain grayscale"

@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 
 import { useMemo, useState } from "react";
 import {
@@ -26,14 +27,12 @@ import {
   type Student,
 } from "@/lib/models";
 import { currentSnapshot, downloadReport, reportData } from "@/lib/reporting";
-import { earlyYearsRemark, isEarlyYearsClass } from "@/lib/early-years";
+import { isEarlyYearsClass } from "@/lib/early-years";
 import { computeGradeNineMock, isGradeNineClass } from "@/lib/grade9-mock";
 
-type ReportStatus = {
-  key: "ready" | "attention" | "empty";
-  label: string;
-  missing: string[];
-};
+import { noteContext, notesMatch } from "@/lib/report-notes";
+import { classAssessment } from "@/lib/class-sheets";
+import { reportStatus, type ReportStatus } from "@/lib/reporting";
 
 type PreviewState = {
   snapshot: ReportSnapshot;
@@ -45,29 +44,6 @@ const termLabel = (term: number) =>
 
 const formatDate = (value?: string | null) =>
   value ? new Date(value).toLocaleDateString("en-GB") : "—";
-
-function reportStatus(snapshot: ReportSnapshot, expectedSubjects: number): ReportStatus {
-  const early = isEarlyYearsClass(snapshot.class.name);
-  const scoredSubjects = new Set(snapshot.scores.filter(s => !early || earlyYearsRemark(s.descriptive_assessment)).map((score) => score.subject_id)).size;
-  const missing: string[] = [];
-
-  if (!expectedSubjects) missing.push("class subjects");
-  else if (scoredSubjects < expectedSubjects)
-    missing.push(`${expectedSubjects - scoredSubjects} subject score${expectedSubjects - scoredSubjects === 1 ? "" : "s"}`);
-
-  if (!snapshot.attendance || snapshot.attendance.total_days <= 0)
-    missing.push("attendance");
-  if (!snapshot.affective) missing.push("development record");
-  if (!snapshot.remarks?.class_teacher_remark?.trim())
-    missing.push("class teacher remark");
-  if (!snapshot.remarks?.headteacher_remark?.trim())
-    missing.push("headteacher remark");
-
-  if (!scoredSubjects)
-    return { key: "empty", label: early ? "Not assessed" : "No scores", missing };
-  if (!missing.length) return { key: "ready", label: "Ready", missing };
-  return { key: "attention", label: "Needs attention", missing };
-}
 
 function statusClass(key: ReportStatus["key"]) {
   if (key === "ready") return "border-emerald-200 bg-emerald-50 text-emerald-700";
@@ -101,28 +77,17 @@ export default function Reports() {
   const selectedClass = classes.find((c) => c.id === selected);
   const earlyYears = isEarlyYearsClass(selectedClass?.name || "");
 
-  const open = w.terms.some(
+  const term = w.terms.find(
     (t) =>
       t.academic_year === w.school.academic_year &&
       t.term === w.school.current_term &&
       t.status === "OPEN",
   );
 
-  const expectedSubjectIds = (() => {
-    if (!selectedClass) return [];
-    const assigned = w.assignments
-      .filter((a) => a.class_id === selectedClass.id)
-      .map((a) => a.subject_id)
-      .filter((id) => w.subjects.some((s) => s.id === id && s.active));
-    if (assigned.length) return [...new Set(assigned)];
-    return w.subjects
-      .filter(
-        (subject) =>
-          subject.active &&
-          (subject.level === "ALL" || subject.level === selectedClass.level),
-      )
-      .map((subject) => subject.id);
-  })();
+  const open = Boolean(term);
+  const notesChanged = editingStudent && !notesMatch(w, term, editingStudent, notes);
+  const assessment = selectedClass && classAssessment(w, selectedClass);
+  const expectedSubjectIds = assessment?.subjects.map(s => s.id) ?? [];
 
   const currentRows = (() => {
     const students = w.students.filter(
@@ -130,9 +95,9 @@ export default function Reports() {
     );
 
     return students.map((student) => {
-      const snapshot = currentSnapshot(w, student);
+      const snapshot = currentSnapshot(w, student, assessment);
       const report = reportData(snapshot).data;
-      const status = reportStatus(snapshot, expectedSubjectIds.length);
+      const status = reportStatus(snapshot);
       const lastArchive = w.archives
         .filter(
           (item) =>
@@ -215,9 +180,11 @@ export default function Reports() {
     : null;
 
   function edit(student: Student) {
+    if (!term) return;
     const snapshot = currentSnapshot(w, student);
     setEditingStudent(student);
     setNotes({
+      ...noteContext(term, student),
       days_present: snapshot.attendance?.days_present || 0,
       total_days: w.school.term_total_days ?? snapshot.attendance?.total_days ?? 0,
       conduct: snapshot.affective?.conduct || "",
@@ -601,7 +568,7 @@ export default function Reports() {
                           >
                             <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 text-xs font-bold text-slate-500">
                               {student.photo_url ? (
-                                <img src={student.photo_url} alt="" className="h-full w-full object-cover" />
+                                <Image unoptimized width={160} height={160} src={student.photo_url} alt="" className="h-full w-full object-cover" />
                               ) : (
                                 initials(student)
                               )}
@@ -681,7 +648,7 @@ export default function Reports() {
                   <div className="flex items-start gap-3">
                     <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 text-sm font-bold text-slate-500">
                       {student.photo_url ? (
-                        <img src={student.photo_url} alt="" className="h-full w-full object-cover" />
+                        <Image unoptimized width={160} height={160} src={student.photo_url} alt="" className="h-full w-full object-cover" />
                       ) : (
                         initials(student)
                       )}
@@ -777,11 +744,12 @@ export default function Reports() {
             className="space-y-5"
             onSubmit={async (event) => {
               event.preventDefault();
+              if (busy || !term || notesChanged) return;
               const editingClass = w.classes.find((c) => c.id === editingStudent.class_id);
               const ownClass =
                 w.profile.role === "ADMIN" ||
                 editingClass?.class_teacher_id === w.profile.id;
-              const payload: Record<string, string | number> = {};
+              const payload: Record<string, string | number> = noteContext(term, editingStudent);
               if (ownClass)
                 for (const key of [
                   "days_present",
@@ -909,7 +877,8 @@ export default function Reports() {
               />
               </div>
             </Field>
-            {open && (
+            {notesChanged && <p role="alert">The term or learner record changed. Close this draft and reopen the learner to continue.</p>}
+            {open && !notesChanged && (
               <button disabled={busy} className="btn-primary">
                 Save attendance & remarks
               </button>
@@ -965,7 +934,7 @@ export default function Reports() {
                   <div className="flex items-start gap-4">
                     <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl bg-slate-100 text-lg font-bold text-slate-500">
                       {preview.snapshot.student.photo_url ? (
-                        <img
+                        <Image unoptimized width={160} height={160}
                           src={preview.snapshot.student.photo_url}
                           alt=""
                           className="h-full w-full object-cover"

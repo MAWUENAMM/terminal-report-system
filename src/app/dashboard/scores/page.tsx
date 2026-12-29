@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useWorkspace } from "@/components/workspace";
 import { PageHeader, Field, Empty } from "@/components/ui";
-import { saveRows } from "@/lib/api";
+import { browserClient } from "@/lib/supabase/client";
 import { fullName } from "@/lib/models";
 import { EARLY_YEARS_REMARKS, earlyYearsRemark, isEarlyYearsClass } from "@/lib/early-years";
 import { computeTotal } from "@/lib/grading";
@@ -15,6 +15,7 @@ export default function Scores() {
   const { data: w, run, busy } = useWorkspace(),
     [classId, setClassId] = useState(w.classes[0]?.id || ""),
     [subjectId, setSubjectId] = useState(""),
+    [draftScope, setDraftScope] = useState(""),
     [edits, setEdits] = useState<Record<string, Draft>>({}),
     [query, setQuery] = useState(""),
     [gender, setGender] = useState<GenderFilter>(""),
@@ -37,17 +38,30 @@ export default function Scores() {
     selected = subjects.some((s) => s.id === subjectId)
       ? subjectId
       : subjects[0]?.id || "";
-  const open = w.terms.some(
+  const term = w.terms.find(
       (t) =>
         t.academic_year === w.school.academic_year &&
         t.term === w.school.current_term &&
         t.status === "OPEN",
     ),
+    open = Boolean(term),
     students = w.students.filter(
       (s) => s.class_id === classId && s.status === "ACTIVE",
     ),
     visibleStudents = filterAssessmentStudents(students, { query, gender, order, initial }),
     invalidCount = Object.keys(validationErrors).length;
+  const scope = JSON.stringify([
+    w.school.id, w.profile.id, classId, selected, w.school.academic_year,
+    w.school.current_term, term?.id, term?.archive_revision, earlyYears, gradeNine,
+    sbaMax, w.school.sba_weight, w.school.exam_weight,
+  ]);
+  const stale = !!draftScope && (!open || scope !== draftScope ||
+    Object.keys(edits).some(id => !students.some(student => student.id === id)));
+  function clearDraft() {
+    setDraftScope("");
+    setEdits({});
+    setValidationErrors({});
+  }
   const scoreFor = (id: string) =>
     w.scores.find(
       (s) =>
@@ -59,7 +73,7 @@ export default function Scores() {
   function draftFor(id: string) {
     const s = scoreFor(id);
     return (
-      edits[id] || {
+      (!stale && edits[id]) || {
         sba_raw: s ? String(s.sba_raw) : "",
         exam_raw: s ? String(s.exam_raw) : "",
         subject_remark: earlyYears ? (earlyYearsRemark(s?.descriptive_assessment) ?? "") : (s?.subject_remark || ""),
@@ -67,6 +81,8 @@ export default function Scores() {
     );
   }
   function change(id: string, key: keyof Draft, value: string) {
+    if (busy || !open || stale) return;
+    setDraftScope(scope);
     if (key === "sba_raw" || key === "exam_raw") {
       const label = key === "sba_raw" ? "SBA" : "Exam";
       const error = markEntryError(value, key === "sba_raw" ? sbaMax : 100, label);
@@ -103,11 +119,10 @@ export default function Scores() {
             className="field"
             value={classId}
             onChange={(e) => {
-              if (discard()) {
+              if (!busy && discard()) {
                 setClassId(e.target.value);
                 setSubjectId("");
-                setEdits({});
-                setValidationErrors({});
+                clearDraft();
                 setQuery("");
                 setGender("");
                 setInitial("");
@@ -127,10 +142,9 @@ export default function Scores() {
             className="field"
             value={selected}
             onChange={(e) => {
-              if (discard()) {
+              if (!busy && discard()) {
                 setSubjectId(e.target.value);
-                setEdits({});
-                setValidationErrors({});
+                clearDraft();
               }
             }}
           >
@@ -143,6 +157,13 @@ export default function Scores() {
           </select>
         </Field>
       </div>
+      {stale && (
+        <div role="alert" className="my-4 rounded-xl bg-amber-50 p-4">
+          The class, subject, term, grading settings or learner list changed.
+          Unsaved marks cannot be applied to the new records.
+          <button type="button" className="btn-secondary ml-2" onClick={clearDraft}>Discard draft</button>
+        </div>
+      )}
       {selected && students.length > 0 && (
         <section className="surface mt-4 rounded-2xl p-4 sm:p-5" aria-label="Assessment learner filters">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -216,6 +237,7 @@ export default function Scores() {
           method="post"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (busy || stale || !open || scope !== draftScope || !Object.keys(edits).length) return;
             const ok = await run(async () => {
               if (invalidCount) {
                 throw new Error("A mark above the permitted maximum was rejected. Correct the highlighted entry before saving.");
@@ -262,13 +284,14 @@ export default function Scores() {
                   subject_remark: d.subject_remark,
                 };
               });
-              await saveRows(
-                "scores",
-                rows,
-                "student_id,subject_id,term,academic_year",
-              );
+              const { error } = await browserClient().rpc("save_assessment_drafts", {
+                expected_term_id: term?.id,
+                expected_revision: term?.archive_revision,
+                drafts: rows,
+              });
+              if (error) throw new Error(error.message);
             }, earlyYears ? "Assessments saved." : "Marks saved and available to authorised staff.");
-            if (ok) { setEdits({}); setValidationErrors({}); }
+            if (ok) clearDraft();
           }}
         >
           <div className="surface overflow-x-auto rounded-2xl">
@@ -317,14 +340,14 @@ export default function Scores() {
                           {s.admission_number}
                         </div>
                       </td>
-                      {earlyYears ? <td><select aria-label={`Assessment for ${fullName(s)}`} className="field min-w-40" disabled={!open} value={d.subject_remark} onChange={e => change(s.id, "subject_remark", e.target.value)}>
+                      {earlyYears ? <td><select aria-label={`Assessment for ${fullName(s)}`} className="field min-w-40" disabled={busy || stale || !open} value={d.subject_remark} onChange={e => change(s.id, "subject_remark", e.target.value)}>
                         <option value="">Select remark</option>
                         {EARLY_YEARS_REMARKS.map(remark => <option key={remark} value={remark}>{remark}</option>)}
                       </select></td> : <>
                       {!gradeNine && <td>
                         <input
                           aria-label={`SBA for ${fullName(s)}`}
-                          disabled={!open}
+                          disabled={busy || stale || !open}
                           className="field min-w-24"
                           type="number"
                           inputMode="decimal"
@@ -350,7 +373,7 @@ export default function Scores() {
                       <td>
                         <input
                           aria-label={`Exam for ${fullName(s)}`}
-                          disabled={!open}
+                          disabled={busy || stale || !open}
                           className="field min-w-24"
                           type="number"
                           inputMode="decimal"
@@ -386,7 +409,7 @@ export default function Scores() {
                       <td>
                         <input
                           aria-label={`Remark for ${fullName(s)}`}
-                          disabled={!open}
+                          disabled={busy || stale || !open}
                           maxLength={250}
                           className="field min-w-40"
                           value={d.subject_remark}
@@ -413,7 +436,7 @@ export default function Scores() {
             </div>
             <button
               className="btn-primary"
-              disabled={busy || !open || invalidCount > 0 || !Object.keys(edits).length}
+              disabled={busy || stale || !open || invalidCount > 0 || !Object.keys(edits).length}
             >
               {earlyYears ? "Save assessments" : "Save marks"}
             </button>

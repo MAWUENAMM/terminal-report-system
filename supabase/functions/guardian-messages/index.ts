@@ -52,7 +52,7 @@ type Payload={
   rows?:{admission_number:string;guardian_name:string;phone:string}[];
   scope?:"selected"|"class"|"all";selected_ids?:string[];class_id?:string;
   message?:string;sender_id?:string;request_key?:string;campaign_id?:string;blocked?:boolean;
-  test_request_id?:string;test_confirmed?:boolean;
+  reviewed?:boolean;test_request_id?:string;test_confirmed?:boolean;
 };
 
 Deno.serve(async(request:Request)=>{
@@ -455,6 +455,17 @@ Deno.serve(async(request:Request)=>{
       if(error)throw Error("Campaign history unavailable");
       return reply(origin,200,{campaigns:campaigns||[]});
     }
+    if(action==="reconcile"){
+      if(!uuid(data.campaign_id))throw Error("Choose a campaign");
+      const {data:rows,error}=await db.from("guardian_sms_recipients")
+        .select("id,status,phone_e164,provider_message_id,send_started_at")
+        .eq("school_id",schoolId).eq("campaign_id",data.campaign_id).order("id");
+      if(error||!rows?.length)throw Error("Recipient history unavailable");
+      return reply(origin,200,{recipients:rows.map(r=>({
+        id:r.id, status:r.status, ending:r.phone_e164.slice(-4),
+        provider_id:r.provider_message_id, started:r.send_started_at,
+      }))});
+    }
     if(action==="send"||action==="send_now"){
       if(!releaseEnabled||!sendingAllowed||!providerKey)
         return reply(origin,409,{error:"Guardian SMS sending is disabled in staging or awaiting release approval."});
@@ -476,12 +487,22 @@ Deno.serve(async(request:Request)=>{
       if(authorization?.duplicate&&authorization?.status!=="QUEUED"&&
          authorization?.status!=="PROCESSING")
         return reply(origin,200,{mode:"ALREADY_PROCESSED",campaign_id:c.id,remaining:0,...authorization});
-      const {data:claimed,error:claimError}=await db.rpc("guardian_sms_claim_batch",{
-        p_campaign_id:c.id,p_max:10,
-      });
-      if(claimError)throw Error("Could not safely claim recipient batch");
+      const {data:pending,error:pendingError}=await db.from("guardian_sms_recipients")
+        .select("id").eq("school_id",schoolId).eq("campaign_id",c.id)
+        .in("status",["PROCESSING","UNKNOWN"]).limit(1);
+      if(pendingError)throw Error("Cannot verify in-flight messages");
+      if(pending?.length && data.reviewed!==true)
+        throw Error("Review outstanding outcomes in Message history before continuing");
       let submitted=0,failed=0,unknown=0;
-      for(const item of claimed||[]){
+      // Claim just before dispatch. A failed receipt write must leave later
+      // recipients queued, with only the attempted recipient uncertain.
+      for(let step=0;step<10;step++){
+        const {data:claimed,error:claimError}=await db.rpc("guardian_sms_claim_batch",{
+          p_campaign_id:c.id,p_max:1,
+        });
+        if(claimError)throw Error("Could not safely claim recipient");
+        const item=claimed?.[0];
+        if(!item)break;
         const {data:nowConsented,error:consentError}=await db.from("guardian_sms_contacts")
           .select("student_id,phone_e164,consent_status,consent_recorded_at,contact_verified_at")
           .eq("school_id",schoolId).eq("phone_e164",item.phone_e164);
@@ -505,7 +526,7 @@ Deno.serve(async(request:Request)=>{
             const provider=Array.isArray(body?.data)?body.data[0]:body?.data;
             const accepted=call.ok&&body?.status==="success"&&
               typeof provider?.id==="string"&&provider.id.length>0;
-            const ambiguous=call.ok&&body?.status==="success"&&!accepted;
+            const ambiguous=!accepted&&(!body||call.status>=500||body.status==="success");
             status=accepted?"SUBMITTED":ambiguous?"UNKNOWN":"FAILED";
             if(accepted)submitted++;else if(ambiguous)unknown++;else failed++;
             providerId=accepted?provider.id:null;
@@ -518,26 +539,33 @@ Deno.serve(async(request:Request)=>{
             credits=accepted?(verified?Number(raw):c.segment_estimate):0;
           }catch{unknown++;}
         }
-        await db.from("guardian_sms_recipients")
+        const {data:saved,error:saveError}=await db.from("guardian_sms_recipients")
           .update({status,provider_message_id:providerId,credits_used:credits,
             credits_verified:verified,last_error:lastError,updated_at:new Date().toISOString()})
-          .eq("id",item.id).eq("status","PROCESSING");
+          .eq("id",item.id).eq("campaign_id",c.id).eq("status","PROCESSING")
+          .select("id").maybeSingle();
+        if(saveError||saved?.id!==item.id)
+          throw Error("Recipient outcome could not be saved. Check provider records before continuing.");
+        if(status==="UNKNOWN")break;
       }
       const {data:recipients,error:resultError}=await db.from("guardian_sms_recipients")
-        .select("status").eq("campaign_id",c.id);
-      if(resultError)throw Error("Provider outcome recorded; campaign summary pending");
-      const left=(recipients||[]).filter(r=>r.status==="QUEUED"||r.status==="PROCESSING").length;
-      if(!left){
-        const partial=(recipients||[]).some(r=>r.status!=="SUBMITTED"&&r.status!=="DELIVERED");
-        await db.from("guardian_sms_campaigns")
+        .select("status").eq("school_id",schoolId).eq("campaign_id",c.id);
+      if(resultError||!recipients||recipients.length!==c.recipient_count)
+        throw Error("Campaign summary unavailable. Check Message history.");
+      const remaining=recipients.filter(r=>r.status==="QUEUED").length;
+      const processing=recipients.filter(r=>r.status==="PROCESSING").length;
+      const uncertain=recipients.filter(r=>r.status==="UNKNOWN").length;
+      const review=processing+uncertain>0 || (remaining>0 && submitted+failed+unknown===0);
+      if(!remaining&&!processing){
+        const partial=recipients.some(r=>r.status!=="SUBMITTED"&&r.status!=="DELIVERED");
+        const {data:updated,error:updateError}=await db.from("guardian_sms_campaigns")
           .update({status:partial?"PARTIAL":"COMPLETE",updated_at:new Date().toISOString()})
-          .eq("id",c.id);
+          .eq("id",c.id).eq("school_id",schoolId).select("id").maybeSingle();
+        if(updateError||!updated)throw Error("Recipient outcomes saved. Campaign summary pending.");
       }
       return reply(origin,200,{
-        mode:left?"BATCH_SUBMITTED":"CAMPAIGN_FINISHED",
-        campaign_id:c.id,submitted,failed,unknown,remaining:left,
-        message:left?"Batch submitted. Confirm remaining batches only after checking provider records.":
-          "Campaign processing completed. SUBMITTED is provider acceptance, not handset delivery.",
+        mode:review?"REVIEW_REQUIRED":remaining?"BATCH_SUBMITTED":"CAMPAIGN_FINISHED",
+        campaign_id:c.id,submitted,failed,unknown,remaining,processing,uncertain,review,
       });
     }
     return reply(origin,400,{error:"Unknown action"});

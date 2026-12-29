@@ -33,12 +33,199 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "@/components/workspace";
 import { isLeader, roleNames } from "@/lib/models";
+import { classAssessment } from "@/lib/class-sheets";
+import { currentSnapshot, reportStatus } from "@/lib/reporting";
 import { browserClient } from "@/lib/supabase/client";
 
 type DashboardTheme = "light" | "dark";
 
+function SidebarNavigation({
+  w, path, visibleNav, navQuery, setNavQuery, setMobile,
+  compact = false,
+  mobileMenu = false,
+}: {
+  w: ReturnType<typeof useWorkspace>["data"];
+  path: string;
+  visibleNav: { path: string; label: string; icon: typeof Sun; badge?: number }[];
+  navQuery: string;
+  setNavQuery: (query: string) => void;
+  setMobile: (open: boolean) => void;
+  compact?: boolean;
+  mobileMenu?: boolean;
+}) {
+  return (
+    <>
+      <div
+        className={
+          "flex items-center " +
+          (compact ? "justify-center px-3 pb-4 pt-6" : "gap-3 px-5 pb-5 pt-6")
+        }
+      >
+        <Link
+          href="/dashboard"
+          onClick={() => setMobile(false)}
+          className={
+            "flex min-w-0 items-center " + (compact ? "justify-center" : "gap-3")
+          }
+          title={compact ? "EduReport" : undefined}
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-[var(--g-green)] shadow-sm">
+            <GraduationCap size={23} />
+          </span>
+          {!compact && (
+            <span className="min-w-0">
+              <strong className="block truncate">EduReport</strong>
+              <span className="block truncate text-[9px] uppercase tracking-[0.16em] text-white/55">
+                {w.operator ? "Platform administration" : "School workspace"}
+              </span>
+            </span>
+          )}
+        </Link>
+      </div>
+
+      {!compact && (
+        <>
+          <div className="mx-4 rounded-2xl border border-white/10 bg-white/[0.07] p-4 text-sm shadow-inner">
+            <span className="block truncate font-medium">{w.school.name}</span>
+            <span className="mt-1 block text-xs text-white/55">
+              {w.school.academic_year} · Term {w.school.current_term}
+            </span>
+          </div>
+
+          <div className="relative mx-3 mt-4">
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/40"
+            />
+            <input
+              value={navQuery}
+              onChange={(event) => setNavQuery(event.target.value)}
+              placeholder="Find a section..."
+              aria-label="Search dashboard navigation"
+              className="w-full rounded-xl border border-white/10 bg-black/10 py-2.5 pl-9 pr-3 text-xs text-white outline-none placeholder:text-white/35 focus:border-white/25 focus:bg-black/15"
+            />
+          </div>
+        </>
+      )}
+
+      <nav
+        aria-label="Workspace navigation"
+        className={
+          "flex-1 overflow-y-auto py-4 " +
+          (compact ? "space-y-2 px-2" : "space-y-1 px-3")
+        }
+      >
+        {visibleNav.map((item) => {
+          const active = path === item.path;
+          const badge =
+            "badge" in item && Number(item.badge) > 0
+              ? Number(item.badge)
+              : 0;
+
+          return (
+            <Link
+              key={item.path}
+              href={item.path}
+              onClick={() => setMobile(false)}
+              title={compact ? item.label : undefined}
+              aria-label={compact ? item.label : undefined}
+              className={
+                "group relative flex items-center rounded-xl text-sm transition-all duration-200 " +
+                (compact
+                  ? "h-11 justify-center px-2 "
+                  : "gap-3 px-3 py-3 ") +
+                (active
+                  ? "bg-white font-semibold text-emerald-950 shadow-sm"
+                  : "text-white/70 hover:bg-white/10 hover:text-white")
+              }
+            >
+              <item.icon size={compact ? 19 : 17} className="shrink-0" />
+              {!compact && (
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              )}
+              {badge > 0 && (
+                <span
+                  className={
+                    compact
+                      ? "absolute right-0.5 top-0.5 grid min-h-4 min-w-4 place-items-center rounded-full bg-[var(--g-gold)] px-1 text-[8px] font-bold text-slate-950 ring-2 ring-emerald-950"
+                      : "grid min-w-5 place-items-center rounded-full bg-[var(--g-gold)] px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
+                  }
+                >
+                  {badge > 99 ? "99+" : badge}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+
+        {!compact && visibleNav.length === 0 && (
+          <p className="px-3 py-5 text-center text-xs text-white/45">
+            No section matches “{navQuery}”.
+          </p>
+        )}
+      </nav>
+
+      <div
+        className={
+          "border-t border-white/10 " +
+          (compact ? "space-y-2 p-3" : "p-4")
+        }
+      >
+        {compact ? (
+          <>
+            <Link
+              href="/dashboard/profile"
+              title={w.profile.full_name}
+              aria-label={"Open profile for " + w.profile.full_name}
+              className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-white/10 text-xs font-bold text-white transition hover:bg-white/15"
+            >
+              {w.profile.full_name
+                .split(" ")
+                .map((name) => name[0])
+                .slice(0, 2)
+                .join("")}
+            </Link>
+            <button
+              className="mx-auto grid h-10 w-10 place-items-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-white"
+              title="Sign out"
+              aria-label="Sign out"
+              onClick={async () => {
+                await browserClient().auth.signOut();
+                window.location.replace("/login");
+              }}
+            >
+              <LogOut size={17} />
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="truncate text-sm font-semibold">
+              {w.profile.full_name}
+            </div>
+            <div className="mt-1 text-xs text-white/55">
+              {w.operator
+                ? "Platform Administrator"
+                : roleNames[w.profile.role]}
+            </div>
+            <button
+              className="mt-4 flex items-center gap-2 text-sm text-white/70 transition hover:text-white"
+              onClick={async () => {
+                await browserClient().auth.signOut();
+                window.location.replace("/login");
+              }}
+            >
+              <LogOut size={15} />
+              Sign out
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
 export function DashboardShell({ children }: { children: ReactNode }) {
-  const { data: w, refresh, run } = useWorkspace();
+  const { data: w, refresh } = useWorkspace();
   const path = usePathname();
   const [mobile, setMobile] = useState(false);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
@@ -46,7 +233,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [navQuery, setNavQuery] = useState("");
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
-  const [pendingRequests, setPendingRequests] = useState<
+  const [requests, setPendingRequests] = useState<
     Array<{
       id: string;
       kind: string;
@@ -54,6 +241,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       created_at: string;
     }>
   >([]);
+  const pendingRequests = w.operator ? requests : [];
   const [financeEvents,setFinanceEvents] = useState<Array<{
     id:string;kind:string;message:string;actor_name:string;created_at:string;
   }>>([]);
@@ -96,30 +284,26 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   }, [notificationsOpen]);
 
   useEffect(() => {
-    const savedTheme = window.localStorage.getItem("edureport:dashboard-theme");
-    if (savedTheme === "dark" || savedTheme === "light") setTheme(savedTheme);
+    try {
+      const savedTheme = window.localStorage.getItem("edureport:dashboard-theme");
+      const expanded = window.localStorage.getItem("edureport:sidebar-expanded");
+      const frame = requestAnimationFrame(() => {
+        if (savedTheme === "dark" || savedTheme === "light") setTheme(savedTheme);
+        setSidebarExpanded(expanded === "true");
+      });
+      return () => cancelAnimationFrame(frame);
+    } catch { /* Storage can be unavailable in private browsing. */ }
   }, []);
 
-  useEffect(() => {
-    const stored = window.localStorage.getItem("edureport:sidebar-expanded");
-    if (stored === "true") setSidebarExpanded(true);
-  }, []);
-  useEffect(() => {
-    try { window.localStorage.setItem("edureport:sidebar-expanded", String(sidebarExpanded)); }
-    catch { /* Manual toggle still works when storage is unavailable. */ }
-    if (!sidebarExpanded) setNavQuery("");
-  }, [sidebarExpanded]);
+  function toggleSidebar() {
+    if (sidebarExpanded) setNavQuery("");
+    setSidebarExpanded(!sidebarExpanded);
+    try { window.localStorage.setItem("edureport:sidebar-expanded", String(!sidebarExpanded)); }
+    catch { /* Session only */ }
+  }
 
   useEffect(() => {
-    window.localStorage.setItem("edureport:dashboard-theme", theme);
-  }, [theme]);
-
-  useEffect(() => {
-    if (!w.operator) {
-      setPendingRequests([]);
-      return;
-    }
-
+    if (!w.operator) return;
     let active = true;
 
     const loadPendingRequests = async () => {
@@ -205,45 +389,14 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       term.term === w.school.current_term,
   );
 
-  const reportAttention =
-    leader || ownClass
-      ? w.students.filter((student) => {
-          if (student.status !== "ACTIVE") return false;
-
-          const hasScores = w.scores.some(
-            (score) =>
-              score.student_id === student.id &&
-              score.academic_year === w.school.academic_year &&
-              score.term === w.school.current_term,
-          );
-          const hasAttendance = w.attendance.some(
-            (record) =>
-              record.student_id === student.id &&
-              record.academic_year === w.school.academic_year &&
-              record.term === w.school.current_term,
-          );
-          const hasDevelopment = w.affective.some(
-            (record) =>
-              record.student_id === student.id &&
-              record.academic_year === w.school.academic_year &&
-              record.term === w.school.current_term,
-          );
-          const remark = w.remarks.find(
-            (record) =>
-              record.student_id === student.id &&
-              record.academic_year === w.school.academic_year &&
-              record.term === w.school.current_term,
-          );
-
-          return (
-            !hasScores ||
-            !hasAttendance ||
-            !hasDevelopment ||
-            !remark?.class_teacher_remark?.trim() ||
-            (leader && !remark?.headteacher_remark?.trim())
-          );
-        }).length
-      : 0;
+  const reportAttention = leader || ownClass ? w.classes.reduce((sum, cls) => {
+    if (!leader && cls.class_teacher_id !== w.profile.id) return sum;
+    const assessment = classAssessment(w, cls);
+    return sum + assessment.roster.filter(student => {
+      const status = reportStatus(currentSnapshot(w, student, assessment));
+      return status.missing.some(item => leader || item !== "headteacher remark");
+    }).length;
+  }, 0) : 0;
 
   const setupAttention =
     admin &&
@@ -387,183 +540,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     return nav.filter((item) => item.label.toLowerCase().includes(query));
   }, [nav, navQuery]);
 
-  function SidebarNavigation({
-    compact = false,
-    mobileMenu = false,
-  }: {
-    compact?: boolean;
-    mobileMenu?: boolean;
-  }) {
-    return (
-      <>
-        <div
-          className={
-            "flex items-center " +
-            (compact ? "justify-center px-3 pb-4 pt-6" : "gap-3 px-5 pb-5 pt-6")
-          }
-        >
-          <Link
-            href="/dashboard"
-            onClick={() => setMobile(false)}
-            className={
-              "flex min-w-0 items-center " + (compact ? "justify-center" : "gap-3")
-            }
-            title={compact ? "EduReport" : undefined}
-          >
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-[var(--g-green)] shadow-sm">
-              <GraduationCap size={23} />
-            </span>
-            {!compact && (
-              <span className="min-w-0">
-                <strong className="block truncate">EduReport</strong>
-                <span className="block truncate text-[9px] uppercase tracking-[0.16em] text-white/55">
-                  {w.operator ? "Platform administration" : "School workspace"}
-                </span>
-              </span>
-            )}
-          </Link>
-        </div>
-
-        {!compact && (
-          <>
-            <div className="mx-4 rounded-2xl border border-white/10 bg-white/[0.07] p-4 text-sm shadow-inner">
-              <span className="block truncate font-medium">{w.school.name}</span>
-              <span className="mt-1 block text-xs text-white/55">
-                {w.school.academic_year} · Term {w.school.current_term}
-              </span>
-            </div>
-
-            <div className="relative mx-3 mt-4">
-              <Search
-                size={15}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/40"
-              />
-              <input
-                value={navQuery}
-                onChange={(event) => setNavQuery(event.target.value)}
-                placeholder="Find a section..."
-                aria-label="Search dashboard navigation"
-                className="w-full rounded-xl border border-white/10 bg-black/10 py-2.5 pl-9 pr-3 text-xs text-white outline-none placeholder:text-white/35 focus:border-white/25 focus:bg-black/15"
-              />
-            </div>
-          </>
-        )}
-
-        <nav
-          aria-label="Workspace navigation"
-          className={
-            "flex-1 overflow-y-auto py-4 " +
-            (compact ? "space-y-2 px-2" : "space-y-1 px-3")
-          }
-        >
-          {visibleNav.map((item) => {
-            const active = path === item.path;
-            const badge =
-              "badge" in item && Number(item.badge) > 0
-                ? Number(item.badge)
-                : 0;
-
-            return (
-              <Link
-                key={item.path}
-                href={item.path}
-                onClick={() => setMobile(false)}
-                title={compact ? item.label : undefined}
-                aria-label={compact ? item.label : undefined}
-                className={
-                  "group relative flex items-center rounded-xl text-sm transition-all duration-200 " +
-                  (compact
-                    ? "h-11 justify-center px-2 "
-                    : "gap-3 px-3 py-3 ") +
-                  (active
-                    ? "bg-white font-semibold text-emerald-950 shadow-sm"
-                    : "text-white/70 hover:bg-white/10 hover:text-white")
-                }
-              >
-                <item.icon size={compact ? 19 : 17} className="shrink-0" />
-                {!compact && (
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                )}
-                {badge > 0 && (
-                  <span
-                    className={
-                      compact
-                        ? "absolute right-0.5 top-0.5 grid min-h-4 min-w-4 place-items-center rounded-full bg-[var(--g-gold)] px-1 text-[8px] font-bold text-slate-950 ring-2 ring-emerald-950"
-                        : "grid min-w-5 place-items-center rounded-full bg-[var(--g-gold)] px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
-                    }
-                  >
-                    {badge > 99 ? "99+" : badge}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-
-          {!compact && visibleNav.length === 0 && (
-            <p className="px-3 py-5 text-center text-xs text-white/45">
-              No section matches “{navQuery}”.
-            </p>
-          )}
-        </nav>
-
-        <div
-          className={
-            "border-t border-white/10 " +
-            (compact ? "space-y-2 p-3" : "p-4")
-          }
-        >
-          {compact ? (
-            <>
-              <Link
-                href="/dashboard/profile"
-                title={w.profile.full_name}
-                aria-label={"Open profile for " + w.profile.full_name}
-                className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-white/10 text-xs font-bold text-white transition hover:bg-white/15"
-              >
-                {w.profile.full_name
-                  .split(" ")
-                  .map((name) => name[0])
-                  .slice(0, 2)
-                  .join("")}
-              </Link>
-              <button
-                className="mx-auto grid h-10 w-10 place-items-center rounded-xl text-white/60 transition hover:bg-white/10 hover:text-white"
-                title="Sign out"
-                aria-label="Sign out"
-                onClick={async () => {
-                  await browserClient().auth.signOut();
-                  window.location.assign("/login");
-                }}
-              >
-                <LogOut size={17} />
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="truncate text-sm font-semibold">
-                {w.profile.full_name}
-              </div>
-              <div className="mt-1 text-xs text-white/55">
-                {w.operator
-                  ? "Platform Administrator"
-                  : roleNames[w.profile.role]}
-              </div>
-              <button
-                className="mt-4 flex items-center gap-2 text-sm text-white/70 transition hover:text-white"
-                onClick={async () => {
-                  await browserClient().auth.signOut();
-                  window.location.assign("/login");
-                }}
-              >
-                <LogOut size={15} />
-                Sign out
-              </button>
-            </>
-          )}
-        </div>
-      </>
-    );
-  }
+  const navigation = { w, path, visibleNav, navQuery, setNavQuery, setMobile };
 
   return (
     <div
@@ -581,7 +558,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         }
         aria-label="Dashboard sidebar"
       >
-        <SidebarNavigation compact={!sidebarExpanded} />
+        <SidebarNavigation {...navigation} compact={!sidebarExpanded} />
       </aside>
 
       {mobile && (
@@ -599,7 +576,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             >
               <X size={18} />
             </button>
-            <SidebarNavigation mobileMenu />
+            <SidebarNavigation {...navigation} mobileMenu />
           </aside>
         </div>
       )}
@@ -620,7 +597,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               aria-label={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
               title={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
               aria-expanded={sidebarExpanded}
-              onClick={() => setSidebarExpanded(value => !value)}
+              onClick={toggleSidebar}
             >
               {sidebarExpanded ? <PanelLeftClose size={21} /> : <PanelLeftOpen size={21} />}
             </button>
@@ -645,9 +622,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               className="dashboard-icon-button rounded-xl border border-transparent p-2.5 text-muted transition hover:border-slate-200 hover:bg-slate-50"
               title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={() =>
-                setTheme((current) => (current === "dark" ? "light" : "dark"))
-              }
+              onClick={() => {
+                const next = theme === "dark" ? "light" : "dark";
+                setTheme(next);
+                try { window.localStorage.setItem("edureport:dashboard-theme", next); }
+                catch { /* Session only */ }
+              }}
             >
               {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
             </button>
@@ -847,7 +827,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               className="dashboard-icon-button rounded-xl border border-transparent p-2.5 text-muted transition hover:border-slate-200 hover:bg-slate-50"
               title="Refresh school data"
               aria-label="Refresh school data"
-              onClick={() => void run(refresh, "School data refreshed.")}
+              onClick={() => void refresh().catch(() => window.alert("Refresh failed. Please try again."))}
             >
               <RefreshCw size={17} />
             </button>

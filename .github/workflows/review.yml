@@ -1,0 +1,52 @@
+name: Application and database checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chrome
+      - run: npm run test:browser -- --workers=1
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - run: npx supabase start
+      - run: npx supabase db reset --local --no-seed
+      - name: Verify application SQL and the two disposable SMS fixtures
+        run: |
+          set -euo pipefail
+          db=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          for file in tests/permissions.sql tests/reporting-cycle.sql tests/platform-schools.sql tests/finance-permissions.sql \
+            tests/sms-sender-routing.sql tests/guardian-sms-isolation.sql tests/guardian-sms-lifecycle.sql \
+            supabase/staging/ark_academy_one_use_test_gate.sql tests/sms-staging-one-use.sql \
+            supabase/staging/guardian_custom_one_time_sms.sql tests/guardian-custom-one-use.sql
+          do
+            psql "$db" -v ON_ERROR_STOP=1 -f "$file"
+          done
+      - if: always()
+        run: npx supabase stop --no-backup

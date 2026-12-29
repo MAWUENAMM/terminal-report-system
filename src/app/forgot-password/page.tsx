@@ -1,5 +1,6 @@
 "use client";
 
+import { configured, setupMessage } from "@/lib/supabase/config";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import {
@@ -16,10 +17,11 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(configured ? "" : setupMessage);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!configured) return;
     setPending(true);
     setError("");
 
@@ -148,7 +150,7 @@ export default function ForgotPasswordPage() {
 
                   <button
                     type="submit"
-                    disabled={pending}
+                    disabled={pending || !configured}
                     className="btn-primary mt-6 w-full"
                   >
                     {pending ? "Sending reset link…" : "Send reset link"}

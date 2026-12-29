@@ -3,19 +3,60 @@ import type { ReportCardData, Subject as LegacySubject } from "@/types";
 import { computePositions, getGrade, DEFAULT_GRADING_SCALE, getPerformanceRemark } from "./grading";
 import { aggregatePositions, computeGradeNineMock, gradeNineExamScore, isGradeNineClass, mockBandFor } from "./grade9-mock";
 import { earlyYearsRemark, isEarlyYearsClass } from "./early-years";
+import { printableLogo } from "./report-logo";
+import { classAssessment } from "./class-sheets";
+
+export type ReportStatus = {
+  key: "ready" | "attention" | "empty";
+  label: string;
+  missing: string[];
+};
+
+export function reportStatus(snapshot: ReportSnapshot): ReportStatus {
+  const early = isEarlyYearsClass(snapshot.class.name);
+  const gradeNine = isGradeNineClass(snapshot.class.name);
+  const expected = new Set(snapshot.subjects.map(s => s.id));
+  const expectedSubjects = expected.size;
+  const scoredSubjects = new Set(snapshot.scores.filter(s =>
+    expected.has(s.subject_id) && (early ? !!earlyYearsRemark(s.descriptive_assessment)
+      : !gradeNine || gradeNineExamScore(s.exam_raw) !== null)
+  ).map(s => s.subject_id)).size;
+  const missing: string[] = [];
+
+  if (!expectedSubjects) missing.push("class subjects");
+  else if (scoredSubjects < expectedSubjects)
+    missing.push(`${expectedSubjects - scoredSubjects} subject score${expectedSubjects - scoredSubjects === 1 ? "" : "s"}`);
+
+  if (!snapshot.attendance || snapshot.attendance.total_days <= 0)
+    missing.push("attendance");
+  if (!snapshot.affective) missing.push("development record");
+  if (!snapshot.remarks?.class_teacher_remark?.trim())
+    missing.push("class teacher remark");
+  if (!snapshot.remarks?.headteacher_remark?.trim())
+    missing.push("headteacher remark");
+
+  if (!scoredSubjects)
+    return { key: "empty", label: early ? "Not assessed" : "No scores", missing };
+  if (!missing.length) return { key: "ready", label: "Ready", missing };
+  return { key: "attention", label: "Needs attention", missing };
+}
+
 export function currentSnapshot(
   w: Workspace,
   student: Student,
+  assessment?: ReturnType<typeof classAssessment>,
 ): ReportSnapshot {
+  const group = w.classes.find(c => c.id === student.class_id)!;
+  const {subjects, classScores, roster} = assessment ?? classAssessment(w, group);
   const current = (r: { academic_year: string; term: number }) =>
     r.academic_year === w.school.academic_year &&
     r.term === w.school.current_term;
   return {
     school: w.school,
     student,
-    class: w.classes.find((c) => c.id === student.class_id)!,
-    subjects: w.subjects,
-    scores: w.scores.filter((s) => s.student_id === student.id && current(s)),
+    class: group,
+    subjects,
+    scores: classScores.filter(s => s.student_id === student.id),
     attendance:
       w.attendance.find((s) => s.student_id === student.id && current(s)) ||
       null,
@@ -24,11 +65,8 @@ export function currentSnapshot(
       null,
     remarks:
       w.remarks.find((s) => s.student_id === student.id && current(s)) || null,
-    class_scores: w.scores.filter(
-      (s) => s.class_id === student.class_id && current(s),
-    ),
-    class_students: w.students
-      .filter((s) => s.class_id === student.class_id && s.status === "ACTIVE")
+    class_scores: classScores,
+    class_students: roster
       .map((s) => ({ id: s.id })),
   };
 }
@@ -52,17 +90,21 @@ export function reportData(snapshot: ReportSnapshot, historical = false): {
     : 0;
   // Unscored learners must not be ranked as if they received zero.
   // Rank on the same one-decimal averages printed on the class sheets.
+  const roster = new Set(x.class_students.map(student => student.id));
+  const rankedScores = x.class_scores.filter(score => roster.has(score.student_id));
+  // Legacy Grade 9 snapshots lack the raw exam marks required to rank the class.
+  const canRank = !gradeNine || rankedScores.every(score => gradeNineExamScore(score.exam_raw) !== null);
   const averages = x.class_students.flatMap((student) => {
-    const scores = x.class_scores.filter((sc) =>
+    const scores = rankedScores.filter((sc) =>
       sc.student_id === student.id && (!gradeNine || gradeNineExamScore(sc.exam_raw) !== null));
     if (!scores.length) return [];
     const mean = scores.reduce((n, sc) => n + markFor(sc), 0) / scores.length;
     return [{ studentId: student.id, total: Math.round(mean * 10) / 10 }];
   });
   const positions = earlyYears ? new Map<string, number>() : computePositions(averages);
-  const gradeNineMockPositions = isGradeNineClass(c.name)
+  const gradeNineMockPositions = gradeNine && canRank
     ? aggregatePositions(x.class_students.map(student => {
-        const marked = x.class_scores
+        const marked = rankedScores
           .filter(score => score.student_id === student.id && gradeNineExamScore(score.exam_raw) !== null)
           .map(score => ({
             subjectId: score.subject_id,
@@ -139,11 +181,11 @@ export function reportData(snapshot: ReportSnapshot, historical = false): {
         examScaled: gradeNine ? markFor(sc) : Number(sc.exam_scaled),
         total: markFor(sc),
         descriptiveAssessment: earlyYears ? earlyYearsRemark(sc.descriptive_assessment) : undefined,
-        grade: earlyYears ? "-" : gradeNine ? (mockBandFor(markFor(sc))?.grade ?? "-") : sc.grade,
+        grade: earlyYears ? "-" : gradeNine ? (mockBandFor(markFor(sc))?.grade ?? "-") : sc.grade || getGrade(Number(sc.total)).grade,
         subjectRemark: earlyYears ? (earlyYearsRemark(sc.descriptive_assessment) ?? "Not assessed") : gradeNine ? getPerformanceRemark(markFor(sc))
           : (sc.subject_remark || getPerformanceRemark(Number(sc.total))),
-        position: earlyYears ? undefined : computePositions(
-          x.class_scores
+        position: earlyYears || !canRank ? undefined : computePositions(
+          rankedScores
             .filter((other) =>
               other.subject_id === sc.subject_id && (!gradeNine || gradeNineExamScore(other.exam_raw) !== null))
             .map((other) => ({
@@ -204,8 +246,7 @@ export async function downloadReport(
   const { generateReportPDF } = await import("./report-pdf");
   const { data, subjects } = reportData(snapshot, revision !== undefined);
   const { resolveSchoolLogoUrl, imageUrlToPngDataUrl } = await import("./school-branding");
-  const logoUrl = await resolveSchoolLogoUrl(snapshot.school.logo_url);
-  if (logoUrl) data.school.logoUrl = await imageUrlToPngDataUrl(logoUrl);
+  data.school.logoUrl = await printableLogo(snapshot.school.logo_url, resolveSchoolLogoUrl, imageUrlToPngDataUrl);
   if (snapshot.student.photo_url) {
     try {
       const photoUrl = snapshot.student.photo_url;

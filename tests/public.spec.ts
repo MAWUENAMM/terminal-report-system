@@ -3,6 +3,8 @@ test("public navigation, request form and protected sign-in", async ({
   page,
   request,
 }) => {
+  // External font availability must not affect local navigation checks.
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,route=>route.abort());
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");

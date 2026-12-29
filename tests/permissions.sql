@@ -47,17 +47,19 @@ select pg_temp.denied($q$select public.close_current_term()$q$,'teacher closes t
 insert into public.scores(school_id,student_id,class_id,subject_id,academic_year,term,sba_raw,exam_raw,total,grade) values
  ('f1000000-0000-4000-8000-000000000001','f5000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','f4000000-0000-4000-8000-000000000001','2026/2027',1,79,80,100,'A'),
  ('f1000000-0000-4000-8000-000000000001','f5000000-0000-4000-8000-000000000001','f3000000-0000-4000-8000-000000000001','f4000000-0000-4000-8000-000000000002','2026/2027',1,65,70,100,'A');
+select public.save_assessment_drafts('f6000000-0000-4000-8000-000000000001',0,
+ (select jsonb_agg(to_jsonb(sc)) from public.scores sc where student_id='f5000000-0000-4000-8000-000000000001'));
 select pg_temp.check_true((select total=79.5 and grade='B' from public.scores where subject_id='f4000000-0000-4000-8000-000000000001'),'server ignores forged totals and handles decimal grade');
-select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"days_present":55,"total_days":60,"class_teacher_remark":"Good progress"}');
-select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"headteacher_remark":"Forged headmaster"}')$q$,'teacher cannot write headmaster remarks');
-select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000002','{"days_present":55,"total_days":60}')$q$,'teacher cannot edit other class attendance');
-select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"days_present":61,"total_days":60}')$q$,'invalid attendance rejected');
+select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"expected_term_id":"f6000000-0000-4000-8000-000000000001","expected_revision":0,"expected_class_id":"f3000000-0000-4000-8000-000000000001","days_present":55,"total_days":60,"class_teacher_remark":"Good progress"}');
+select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"expected_term_id":"f6000000-0000-4000-8000-000000000001","expected_revision":0,"expected_class_id":"f3000000-0000-4000-8000-000000000001","headteacher_remark":"Forged headmaster"}')$q$,'teacher cannot write headmaster remarks');
+select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000002','{"expected_term_id":"f6000000-0000-4000-8000-000000000001","expected_revision":0,"expected_class_id":"f3000000-0000-4000-8000-000000000002","days_present":55,"total_days":60}')$q$,'teacher cannot edit other class attendance');
+select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"expected_term_id":"f6000000-0000-4000-8000-000000000001","expected_revision":0,"expected_class_id":"f3000000-0000-4000-8000-000000000001","days_present":61,"total_days":60}')$q$,'invalid attendance rejected');
 
 select set_config('request.jwt.claims','{"sub":"f2000000-0000-4000-8000-000000000004","role":"authenticated"}',true);
 select pg_temp.check_true((select count(*)=1 from public.scores),'subject teacher reads assigned subject only');
 with changed as(update public.scores set sba_raw=82 returning id) select pg_temp.check_true(count(*)=1,'subject teacher writes assigned subject') from changed;
 with changed as(update public.scores set sba_raw=82 where subject_id='f4000000-0000-4000-8000-000000000002' returning id) select pg_temp.check_true(count(*)=0,'subject teacher blocked from other subject') from changed;
-select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"days_present":50,"total_days":60}')$q$,'subject teacher cannot edit attendance');
+select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"expected_term_id":"f6000000-0000-4000-8000-000000000001","expected_revision":0,"expected_class_id":"f3000000-0000-4000-8000-000000000001","days_present":50,"total_days":60}')$q$,'subject teacher cannot edit attendance');
 
 select set_config('request.jwt.claims','{"sub":"f2000000-0000-4000-8000-000000000002","role":"authenticated"}',true);
 select pg_temp.check_true((select count(*)=2 from public.students),'headmaster reads whole own school');
@@ -81,9 +83,9 @@ with changed as(update public.schools set name='Forbidden' returning id) select 
 select pg_temp.denied($q$update public.school_users set role='ADMIN'$q$,'headmaster cannot grant roles');
 
 with changed as(update public.scores set sba_raw=0 returning id) select pg_temp.check_true(count(*)=0,'headmaster cannot alter teacher marks') from changed;
-select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"headteacher_remark":"Well done"}');
+select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"expected_term_id":"f6000000-0000-4000-8000-000000000001","expected_revision":0,"expected_class_id":"f3000000-0000-4000-8000-000000000001","headteacher_remark":"Well done"}');
 select pg_temp.check_true((select class_teacher_remark='Good progress' and headteacher_remark='Well done' from public.remarks),'headmaster preserves teacher remark');
-select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"class_teacher_remark":"Forged class teacher"}')$q$,'headmaster cannot change class teacher remark');
+select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000001','{"expected_term_id":"f6000000-0000-4000-8000-000000000001","expected_revision":0,"expected_class_id":"f3000000-0000-4000-8000-000000000001","class_teacher_remark":"Forged class teacher"}')$q$,'headmaster cannot change class teacher remark');
 
 select set_config('request.jwt.claims','{"sub":"f2000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 select pg_temp.check_true((select count(*)=1 from public.schools),'administrator cannot read other school');
@@ -92,6 +94,11 @@ select pg_temp.denied($q$update public.schools set sba_weight=40,exam_weight=60$
 select pg_temp.denied($q$update public.students set class_id='f3000000-0000-4000-8000-000000000002' where id='f5000000-0000-4000-8000-000000000001'$q$,'learner movement with current marks blocked');
 select pg_temp.check_true(public.close_current_term()=2,'term close archives active learners');
 select pg_temp.check_true((select count(*)=2 from public.report_archives),'archives created');
+select pg_temp.check_true(exists(select 1 from public.report_archives a
+ cross join lateral jsonb_array_elements(a.snapshot->'class_scores') sc
+ where sc->>'exam_raw' is not null),'archive captures peer exam scores');
+select public.issue_student_transcript('f5000000-0000-4000-8000-000000000001',
+ array(select id from public.report_archives where student_id='f5000000-0000-4000-8000-000000000001' and revision=1));
 
 select pg_temp.denied($q$delete from public.students where id='f5000000-0000-4000-8000-000000000002'$q$,'archive-only learner cannot be deleted');
 select pg_temp.check_true((select count(*)=1 from public.term_events where action='CLOSED'),'term closure records actor');
@@ -109,12 +116,23 @@ select pg_temp.denied($q$select public.reopen_term('f6000000-0000-4000-8000-0000
 update public.students set class_id='f3000000-0000-4000-8000-000000000001' where id='f5000000-0000-4000-8000-000000000001';
 select public.reopen_term('f6000000-0000-4000-8000-000000000001','Term closed accidentally');
 select pg_temp.check_true((select status='OPEN' and closed_at is null and archive_revision=1 from public.academic_terms where id='f6000000-0000-4000-8000-000000000001'),'headmaster reopens current closed term');
+select pg_temp.denied($q$select public.issue_student_transcript('f5000000-0000-4000-8000-000000000001',
+ array(select id from public.report_archives where student_id='f5000000-0000-4000-8000-000000000001' and revision=1))$q$, 'reopened term cannot be issued');
+select pg_temp.denied($q$select public.save_assessment_drafts('f6000000-0000-4000-8000-000000000001',0,
+ (select jsonb_agg(to_jsonb(sc)) from public.scores sc where student_id='f5000000-0000-4000-8000-000000000001'))$q$, 'reopened term rejects earlier drafts');
+select pg_temp.denied($q$select public.save_report_notes('f5000000-0000-4000-8000-000000000001',
+ '{"expected_term_id":"f6000000-0000-4000-8000-000000000001","expected_revision":0,
+ "expected_class_id":"f3000000-0000-4000-8000-000000000001","headteacher_remark":"Stale"}')$q$, 'stale remarks rejected');
 select pg_temp.check_true((select count(*)=2 from public.report_archives where revision=1),'reopening keeps old reports');
 select pg_temp.check_true((select count(*)=1 from public.term_events where action='REOPENED' and reason='Term closed accidentally'),'reopen reason retained');
 select pg_temp.denied($q$select public.reopen_term('f6000000-0000-4000-8000-000000000001','Duplicate reopen')$q$,'already open term rejected');
 select set_config('request.jwt.claims','{"sub":"f2000000-0000-4000-8000-000000000001","role":"authenticated"}',true);
 with changed as(update public.scores set sba_raw=83 where subject_id='f4000000-0000-4000-8000-000000000001' returning id) select pg_temp.check_true(count(*)=1,'reopening restores score editing') from changed;
 select pg_temp.check_true(public.close_current_term()=2,'reclosing archives all active learners');
+select pg_temp.denied($q$select public.issue_student_transcript('f5000000-0000-4000-8000-000000000001',
+ array(select id from public.report_archives where student_id='f5000000-0000-4000-8000-000000000001' and revision=1))$q$, 'superseded revision cannot be issued');
+select public.issue_student_transcript('f5000000-0000-4000-8000-000000000001',
+ array(select id from public.report_archives where student_id='f5000000-0000-4000-8000-000000000001' and revision=2));
 select pg_temp.check_true((select count(*)=4 from public.report_archives),'reclosing adds report versions');
 select pg_temp.check_true((select (sc->>'sba_raw')::numeric=82 from public.report_archives a cross join lateral jsonb_array_elements(a.snapshot->'scores') sc where a.student_id='f5000000-0000-4000-8000-000000000001' and a.revision=1 and sc->>'subject_id'='f4000000-0000-4000-8000-000000000001'),'original snapshot remains unchanged');
 select pg_temp.check_true((select (sc->>'sba_raw')::numeric=83 from public.report_archives a cross join lateral jsonb_array_elements(a.snapshot->'scores') sc where a.student_id='f5000000-0000-4000-8000-000000000001' and a.revision=2 and sc->>'subject_id'='f4000000-0000-4000-8000-000000000001'),'new snapshot contains corrected scores');

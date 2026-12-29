@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { supabaseKey, supabaseUrl } from "@/lib/supabase/config";
+import { configured, supabaseKey, supabaseUrl } from "@/lib/supabase/config";
 const schema = z.object({
   kind: z.enum(["ACCESS", "CONTACT"]),
   school_name: z.string().trim().min(2).max(150),
@@ -37,6 +37,10 @@ export async function POST(request: Request) {
     );
   const { consent, website, ...fields } = input.data;
   if (website) return NextResponse.json({ success: true });
+  if (!configured) return NextResponse.json(
+    { error: "School requests are unavailable until the Supabase connection is configured." },
+    { status: 503 },
+  );
   const { error } = await createClient(supabaseUrl, supabaseKey, {
     auth: { persistSession: false },
   })

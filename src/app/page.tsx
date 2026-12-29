@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Footer } from "@/components/public-layout";
+import { configured } from "@/lib/supabase/config";
 import { browserClient } from "@/lib/supabase/client";
 import {
   ArrowRight,
@@ -27,8 +28,8 @@ function useCountUp(target: number, duration = 1200) {
 
   useEffect(() => {
     if (!target) {
-      setValue(0);
-      return;
+      const frame = requestAnimationFrame(() => setValue(0));
+      return () => cancelAnimationFrame(frame);
     }
 
     let frame = 0;
@@ -56,6 +57,7 @@ export default function HomePage() {
   } | null>(null);
 
   useEffect(() => {
+    if (!configured) return;
     let active = true;
 
     const refresh = async () => {
@@ -84,9 +86,10 @@ export default function HomePage() {
   const schools = useCountUp(stats?.schools || 0);
 
   return (
+    <>
     <main className={festive.home+" min-h-screen overflow-x-hidden"}>
       <Snowfall />
-      <div className={festive.banner}><span aria-hidden="true">✦</span> Season's greetings to our schools, teachers and families <span aria-hidden="true">✦</span></div>
+      <div className={festive.banner}><span aria-hidden="true">✦</span> Season&apos;s greetings to our schools, teachers and families <span aria-hidden="true">✦</span></div>
       <section className={festive.hero}>
         <FestiveLights />
         <header className="border-b border-white/10">
@@ -327,7 +330,8 @@ export default function HomePage() {
         <strong>Merry Christmas &amp; a prosperous New Year!</strong>
         <p>May this season bring joy to every classroom, peace to every home and renewed hope for the year ahead. Thank you to our schools and educators.</p>
       </div>
-      <Footer />
     </main>
+    <Footer />
+    </>
   );
 }

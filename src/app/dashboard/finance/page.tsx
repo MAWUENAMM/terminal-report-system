@@ -77,6 +77,8 @@ export default function SchoolFinance() {
   const [feeEditing,setFeeEditing]=useState<Fee|null>(null);
   const [correctingCharge,setCorrectingCharge]=useState<FinanceCharge|null>(null);
   const [correctionReason,setCorrectionReason]=useState("");
+  const [paymentOwner,setPaymentOwner]=useState("");
+  const [saleOwner,setSaleOwner]=useState("");
   const [paymentAmount,setPaymentAmount]=useState("");
   const [paymentMethod,setPaymentMethod]=useState("CASH");
   const [paymentReference,setPaymentReference]=useState("");
@@ -100,6 +102,22 @@ export default function SchoolFinance() {
   const paymentRequestKey=useRef<string|null>(null);
   const saleRequestKey=useRef<string|null>(null);
   const checkoutPaymentRequestKey=useRef<string|null>(null);
+
+  function selectLearner(id:string) {
+    if (id === selectedStudent || busy) return;
+    if ((paymentAmount || paymentNote || paymentReference || saleItem || checkoutAmount || checkoutReference) &&
+        !window.confirm("Discard unsaved payment and sale details before changing learner?")) return;
+    setPaymentOwner(""); setSaleOwner("");
+    setPaymentAmount(""); setPaymentMethod("CASH"); setPaymentReference(""); setPaymentNote("");
+    setSaleItem(""); setSaleQty("1"); setCheckoutPayment("NONE"); setCheckoutAmount("");
+    setCheckoutMethod("CASH"); setCheckoutReference(""); setLatestSaleId(null);
+    setPayingSale(null); setCorrectingCharge(null); setCorrectionReason("");
+    setExistingPaymentId(""); setItemPaymentAmount(""); setItemPaymentReference("");
+    setItemPaymentMethod("CASH"); setItemCorrectionReason(""); setSalePaymentMode("NEW");
+    paymentRequestKey.current = saleRequestKey.current = checkoutPaymentRequestKey.current = null;
+    itemPaymentRequestKey.current = reassignRequestKey.current = null;
+    setSelectedStudent(id);
+  }
 
   const load=useCallback(async()=>{
     if(!authorized)return;
@@ -228,19 +246,31 @@ export default function SchoolFinance() {
   }
   async function pay(event:FormEvent){
     event.preventDefault();
-    if(!selected || !moneyInput(paymentAmount))return setError("Choose a learner and a valid payment amount.");
+    if(busy || !selected || paymentOwner!==selected.id)return setError("Review the learner before recording a payment.");
+    if(!moneyInput(paymentAmount))return setError("Choose a learner and a valid payment amount.");
     if(Math.round(Number(paymentAmount)*100)>Math.round(selectedBalance.outstanding*100)){
       return setError("The payment exceeds the student's current outstanding amount.");
     }
     paymentRequestKey.current ||= crypto.randomUUID();
     await perform(async()=>{
-      await invoke("finance_record_payment",{
-        p_student_id:selected.id,p_amount:Number(paymentAmount),
-        p_method:paymentMethod,p_reference:paymentReference.trim(),p_note:paymentNote.trim(),
-        p_request_key:paymentRequestKey.current
-      });
+      const key = paymentRequestKey.current;
+      try {
+        await invoke("finance_record_payment",{
+          p_student_id:selected.id,p_amount:Number(paymentAmount),
+          p_method:paymentMethod,p_reference:paymentReference.trim(),p_note:paymentNote.trim(),
+          p_request_key:key
+        });
+      } catch (failure) {
+        // A lost response can follow a committed transaction. Re-read only
+        // this operation and retain its idempotency key on an uncertain outcome.
+        const {data:posted,error:checkError}=await browserClient().from("finance_payments")
+          .select("amount,voided_at").eq("school_id",w.school.id)
+          .eq("student_id",selected.id).eq("request_key",key).maybeSingle();
+        if(checkError)throw new Error("Payment status unavailable. Check receipts before editing or trying again.");
+        if(!posted||posted.voided_at||Number(posted.amount)!==Number(paymentAmount))throw failure;
+      }
       paymentRequestKey.current=null;
-      setPaymentAmount("");setPaymentReference("");setPaymentNote("");
+      setPaymentOwner("");setPaymentAmount("");setPaymentReference("");setPaymentNote("");
       setView("payments");
     },"Payment recorded and receipt available. Finance team notified.");
   }
@@ -413,7 +443,7 @@ export default function SchoolFinance() {
   }
   async function sell(event:FormEvent){
     event.preventDefault();
-    if(!selected)return setError("Select a learner before selling an item.");
+    if(busy || !selected || saleOwner!==selected.id)return setError("Review the learner before recording a sale.");
     const quantity=Number(saleQty);
     if(!itemAtCheckout||!Number.isSafeInteger(quantity)||quantity<1||quantity>itemAtCheckout.stock_quantity)
       return setError("Select an available item and a valid quantity.");
@@ -446,7 +476,7 @@ export default function SchoolFinance() {
       }
       setLatestSaleId(saleId);
       saleRequestKey.current=null;checkoutPaymentRequestKey.current=null;
-      setSaleQty("1");setSaleItem("");setCheckoutPayment("NONE");
+      setSaleOwner("");setSaleQty("1");setSaleItem("");setCheckoutPayment("NONE");
       setCheckoutAmount("");setCheckoutReference("");
     },checkoutPayment==="NONE"?
       "Sale recorded. The item is marked payment pending until money is received.":
@@ -568,9 +598,9 @@ export default function SchoolFinance() {
               </div>
             </Field>
             <Field label="Selected learner">
-              <select className="field" value={selectedStudent} onChange={e=>{setSelectedStudent(e.target.value);paymentRequestKey.current=null;saleRequestKey.current=null;}}>
+              <select className="field" value={selectedStudent} disabled={busy} onChange={e=>selectLearner(e.target.value)}>
                 <option value="">Choose a learner</option>
-                {searchable.map(s=><option key={s.id} value={s.id}>{fullName(s)} · {s.admission_number}</option>)}
+                {(selected && !searchable.includes(selected) ? [selected, ...searchable] : searchable).map(s=><option key={s.id} value={s.id}>{fullName(s)} · {s.admission_number}</option>)}
               </select>
             </Field>
           </div>
@@ -610,10 +640,10 @@ export default function SchoolFinance() {
                 const b=balances.get(st.id)!;
                 const status=financeStatus(b.charged,b.paid,b.outstanding);
                 const progress=b.charged>0?Math.min(100,Math.max(0,Math.round(b.paid/b.charged*100))):0;
-                return <tr key={st.id} onClick={()=>setSelectedStudent(st.id)}
+                return <tr key={st.id} onClick={()=>selectLearner(st.id)}
                   className={"cursor-pointer rounded-xl outline-none transition hover:shadow-sm focus-within:ring-2 focus-within:ring-emerald-300 "+(selectedStudent===st.id?"bg-emerald-50":"bg-slate-50 hover:bg-emerald-50/70")}>
                   <td className="rounded-l-xl px-3 py-3">
-                    <button className="text-left" type="button" onClick={()=>setSelectedStudent(st.id)}>
+                    <button className="text-left" type="button" onClick={e=>{e.stopPropagation();selectLearner(st.id);}}>
                       <span className="font-bold text-slate-900">{fullName(st)}</span>
                       <span className="mt-0.5 block text-[11px] text-slate-500">{st.admission_number} · {w.classes.find(c=>c.id===st.class_id)?.name||"Student"}</span>
                     </button>
@@ -712,11 +742,14 @@ export default function SchoolFinance() {
           <h2 className="text-lg font-bold">Record student payment</h2>
           <p className="mt-2 text-sm text-muted">Payments automatically settle the oldest outstanding charges first. Record the actual payment method and reference.</p>
           <form onSubmit={pay} className="mt-5 space-y-4">
-            <Field label="Amount received (GHS)"><input type="number" className="field" min="0.01" step="0.01" required value={paymentAmount} onChange={e=>{setPaymentAmount(e.target.value);paymentRequestKey.current=null;}}/></Field>
+            <fieldset disabled={busy || !selected} className="space-y-4">
+            <Field label="Amount received (GHS)"><input type="number" className="field" min="0.01" step="0.01" required value={paymentAmount} onChange={e=>{setPaymentOwner(selectedStudent);setPaymentAmount(e.target.value);paymentRequestKey.current=null;}}/></Field>
             <Field label="Payment mode"><select className="field" value={paymentMethod} onChange={e=>{setPaymentMethod(e.target.value);paymentRequestKey.current=null;}}>{[["CASH","Cash"],["MOMO","Mobile Money"],["BANK","Bank transfer"],["CHEQUE","Cheque"],["OTHER","Other"]].map(([key,val])=><option key={key} value={key}>{val}</option>)}</select></Field>
             <Field label="Reference / transaction ID"><input className="field" maxLength={120} value={paymentReference} onChange={e=>{setPaymentReference(e.target.value);paymentRequestKey.current=null;}} placeholder="MoMo or bank reference (if any)"/></Field>
             <Field label="Payment notes"><textarea className="field" maxLength={500} value={paymentNote} onChange={e=>{setPaymentNote(e.target.value);paymentRequestKey.current=null;}} rows={2} placeholder="Optional internal notes"/></Field>
+            {selected && <p className="text-sm font-bold">{fullName(selected)} · {selected.admission_number} · {ghs(Number(paymentAmount) || 0)}</p>}
             <button className="btn-primary w-full" disabled={busy||!selected||selectedBalance.outstanding<=0}><CreditCard size={16}/>Record payment</button>
+          </fieldset>
           </form>
         </section>
         <section className="surface rounded-2xl p-5">
@@ -773,8 +806,9 @@ export default function SchoolFinance() {
         <section className="surface rounded-2xl p-5">
           <h2 className="text-lg font-bold">Sell an item to a learner</h2>
           <form onSubmit={sell} className="mt-4 space-y-4">
+            <fieldset disabled={busy || !selected} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-[1fr_150px] sm:items-end">
-            <Field label="Item"><select className="field" value={saleItem} required onChange={e=>{setSaleItem(e.target.value);saleRequestKey.current=null;}}><option value="">Choose item</option>{items.filter(i=>i.active&&i.stock_quantity>0).map(i=><option key={i.id} value={i.id}>{i.name} · {ghs(i.unit_price)} · {i.stock_quantity} remaining</option>)}</select></Field>
+            <Field label="Item"><select className="field" value={saleItem} required onChange={e=>{setSaleOwner(selectedStudent);setSaleItem(e.target.value);saleRequestKey.current=null;}}><option value="">Choose item</option>{items.filter(i=>i.active&&i.stock_quantity>0).map(i=><option key={i.id} value={i.id}>{i.name} · {ghs(i.unit_price)} · {i.stock_quantity} remaining</option>)}</select></Field>
             <Field label="Quantity"><input className="field" type="number" min="1" step="1" value={saleQty} onChange={e=>{setSaleQty(e.target.value);saleRequestKey.current=null;}} required/></Field>
             </div>
             {itemAtCheckout&&checkoutTotal>0&&<p className="text-sm font-semibold text-slate-700">Purchase total: <span className="text-emerald-800">{ghs(checkoutTotal)}</span></p>}
@@ -804,7 +838,9 @@ export default function SchoolFinance() {
               </div>}
               <p className="mt-3 text-xs leading-5 text-emerald-900">Payments entered here go directly to this item, not to older outstanding school fees. The sale and payment are saved together, or neither is saved.</p>
             </div>
+            {selected && <p className="text-sm font-bold">{fullName(selected)} · {selected.admission_number} · {ghs(checkoutTotal)}</p>}
             <button className="btn-primary" disabled={busy||!selected||!saleItem}><ShoppingBag size={16}/>{checkoutPayment==="NONE"?"Record sale — payment pending":"Record sale and item payment"}</button>
+          </fieldset>
           </form>
           <p className="mt-3 text-xs leading-5 text-muted">Item charges are recorded when purchased. If the student pays later, use Pay for item beside that sale so the payment goes to the intended purchase.</p>
           {latestSaleId&&(()=>{

@@ -1,5 +1,7 @@
 "use client";
 
+import { noteContext, notesMatch } from "@/lib/report-notes";
+import { printableLogo } from "@/lib/report-logo";
 import Image from "next/image";
 import Link from "next/link";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
@@ -29,10 +31,10 @@ import { earlyYearsRemark, isEarlyYearsClass } from "@/lib/early-years";
 import { gradeNineExamScore, isGradeNineClass, mockBandFor } from "@/lib/grade9-mock";
 import { fullName, isLeader, type Student, type ReportSnapshot } from "@/lib/models";
 import {
-  latestArchivedTerms, summarizeAcademicTerm, ordinalPosition,
+  finalizedArchivedTerms, latestArchivedTerms, summarizeAcademicTerm, ordinalPosition,
   type ArchivedAcademicTerm,
 } from "@/lib/academic-records";
-import { computePositions, getPerformanceRemark } from "@/lib/grading";
+import { getPerformanceRemark } from "@/lib/grading";
 import {
   removeStudentPhoto,
   resolveSchoolAssetUrl,
@@ -75,13 +77,15 @@ export default function StudentProfile({ student, onClose }: Props) {
   const cls = w.classes.find((c) => c.id === currentStudent.class_id);
   const leader = isLeader(w.profile.role);
   const ownClass = w.profile.role === "ADMIN" || cls?.class_teacher_id === w.profile.id;
-  const termOpen = w.terms.some(
+  const term = w.terms.find(
     (t) =>
       t.academic_year === w.school.academic_year &&
       t.term === w.school.current_term &&
       t.status === "OPEN",
   );
-  const canEditNotes = ownClass || leader;
+  const termOpen = Boolean(term);
+  const canEditNotes = (ownClass || leader) && currentStudent.status === "ACTIVE";
+  const staleNotes = editing && (!canEditNotes || !notesMatch(w, term, currentStudent, notes));
   const archives = w.archives
     .filter((a) => a.student_id === currentStudent.id)
     .sort(
@@ -121,7 +125,9 @@ export default function StudentProfile({ student, onClose }: Props) {
   }, [photoFile]);
 
   function startEditing() {
+    if (!term) return;
     setNotes({
+      ...noteContext(term, currentStudent),
       days_present: snapshot.attendance?.days_present || 0,
       total_days: w.school.term_total_days ?? snapshot.attendance?.total_days ?? 0,
       conduct: snapshot.affective?.conduct || "",
@@ -136,7 +142,8 @@ export default function StudentProfile({ student, onClose }: Props) {
 
   async function saveNotes(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const payload: Record<string, string | number> = {};
+    if (!term || !editing || staleNotes || busy) return;
+    const payload: Record<string, string | number> = noteContext(term, currentStudent);
     if (ownClass)
       for (const key of [
         "days_present",
@@ -206,21 +213,23 @@ export default function StudentProfile({ student, onClose }: Props) {
     setGeneratingTranscript(true);
     try {
       await run(async()=>{
+        const ids = finalizedArchivedTerms(w.archives.filter(a => a.student_id === currentStudent.id), w.terms)
+          .map(a => a.id);
+        if (!ids.length) throw new Error("No finalized terms available. Close and archive each completed term first.");
+        if (ids.length > 120) throw new Error("A transcript supports up to 120 finalized terms.");
         // Current school RLS and backend issuance authorization both apply.
         const {data,error}=await browserClient().from("report_archives")
           .select("id,student_id,school_id,academic_year,term,revision,created_at,snapshot")
           .eq("school_id",w.school.id).eq("student_id",currentStudent.id)
           .order("academic_year",{ascending:true})
           .order("term",{ascending:true}).order("revision",{ascending:false})
-          .limit(120);
+          .in("id", ids);
         if(error)throw new Error(error.message);
         const selected=latestArchivedTerms((data||[]) as ArchivedAcademicTerm[]);
-        if(!selected.length)throw new Error("No finalized terms available. Close and archive each completed term first.");
+        if (selected.length !== ids.length) throw new Error("The archive changed. Refresh before issuing a transcript.");
         const {generateAcademicTranscriptPdf}=await import("@/lib/academic-transcript-pdf");
         const {imageUrlToPngDataUrl}=await import("@/lib/school-branding");
-        const brandUrl=await resolveSchoolLogoUrl(w.school.logo_url);
-        let logo:string|null=null;
-        if(brandUrl){try{logo=await imageUrlToPngDataUrl(brandUrl)}catch{/* Printable text header remains. */}}
+        const logo = await printableLogo(w.school.logo_url, resolveSchoolLogoUrl, imageUrlToPngDataUrl) ?? null;
         const {data:reference,error:issueError}=await browserClient().rpc("issue_student_transcript",{
           p_student_id:currentStudent.id,p_archive_ids:selected.map((a)=>a.id),
         });
@@ -246,24 +255,7 @@ export default function StudentProfile({ student, onClose }: Props) {
   const overallPosition = profileReport.overallPosition;
   const totalStudents = snapshot.class_students.length;
   const overallGrade = scoreRows.length ? profileReport.overallGrade : "—";
-  const subjectPositions = useMemo(() => {
-    const positions = new Map<string, number>();
-    for (const subject of w.subjects) {
-      const rows = w.scores.filter(
-        (s) =>
-          s.class_id === currentStudent.class_id &&
-          s.subject_id === subject.id &&
-          s.academic_year === w.school.academic_year &&
-          s.term === w.school.current_term &&
-          (!gradeNine || gradeNineExamScore(s.exam_raw) !== null),
-      );
-      const rank = computePositions(
-        rows.map((s) => ({ studentId: s.student_id, total: gradeNine ? gradeNineExamScore(s.exam_raw)! : Number(s.total) })),
-      ).get(currentStudent.id);
-      if (rank) positions.set(subject.id, rank);
-    }
-    return positions;
-  }, [currentStudent.class_id, currentStudent.id, gradeNine, w.school.academic_year, w.school.current_term, w.scores, w.subjects]);
+  const subjectPositions = new Map(profileReport.scores.map(score => [score.subjectId, score.position]));
 
   return (
     <Modal title={`Student profile · ${fullName(currentStudent)}`} onClose={onClose} size="wide">
@@ -344,7 +336,7 @@ export default function StudentProfile({ student, onClose }: Props) {
               <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-3 shadow-sm">
                 <div className="aspect-[4/5] overflow-hidden rounded-2xl bg-white">
                   {photoUrl ? (
-                    <img src={photoUrl} alt={fullName(currentStudent)} className="h-full w-full object-cover" />
+                    <Image unoptimized width={160} height={160} src={photoUrl} alt={fullName(currentStudent)} className="h-full w-full object-cover" />
                   ) : (
                     <div className="grid h-full place-items-center text-slate-400"><UserRound className="h-16 w-16" /></div>
                   )}
@@ -533,7 +525,7 @@ export default function StudentProfile({ student, onClose }: Props) {
         <Modal title={`Learner photo · ${fullName(currentStudent)}`} onClose={() => setPhotoEditing(false)}>
           <div className="space-y-5">
             <div className="mx-auto aspect-[4/5] max-w-52 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
-              {(photoPreview || photoUrl) ? <img src={photoPreview || photoUrl || ""} alt="Learner photo preview" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-slate-400"><UserRound className="h-16 w-16" /></div>}
+              {(photoPreview || photoUrl) ? <Image unoptimized width={160} height={160} src={photoPreview || photoUrl || ""} alt="Learner photo preview" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-slate-400"><UserRound className="h-16 w-16" /></div>}
             </div>
             <Field label="Choose learner photo">
               <input className="field" type="file" accept="image/png,image/jpeg,image/webp" disabled={busy} onChange={(e) => setPhotoFile(e.target.files?.[0] || null)} />
@@ -575,7 +567,8 @@ export default function StudentProfile({ student, onClose }: Props) {
                 value={notes.headteacher_remark}
                 onChange={(e)=>setNotes({...notes,headteacher_remark:e.target.value})}/>
             </div></Field>}
-            {termOpen && <button disabled={busy} className="btn-primary">Save records</button>}
+            {staleNotes ? <p role="alert">The term or learner record changed. Close this draft and reopen the learner to continue.</p>
+              : <button disabled={busy} className="btn-primary">Save records</button>}
           </form>
         </Modal>
       )}

@@ -1,6 +1,13 @@
-import { earlyYearsRemark, isEarlyYearsClass } from "./early-years";
-import { computePositions, getGrade } from "./grading";
-import type { ReportSnapshot } from "./models";
+import { reportData } from "./reporting";
+import type { Archive, ReportSnapshot, Term } from "./models";
+
+export function finalizedArchivedTerms<T extends Pick<Archive, "school_id" | "academic_year" | "term" | "revision">>(
+  archives: T[], terms: Term[],
+): T[] {
+  return archives.filter(a => terms.some(t => t.school_id === a.school_id &&
+    t.academic_year === a.academic_year && t.term === a.term &&
+    t.status === "CLOSED" && t.archive_revision === a.revision));
+}
 
 export type ArchivedAcademicTerm = {
   id: string;
@@ -44,19 +51,20 @@ export function latestArchivedTerms(archives: ArchivedAcademicTerm[]): ArchivedA
 export function summarizeAcademicTerm(a: ArchivedAcademicTerm): AcademicTermSummary {
   const snapshot = a.snapshot;
   const subjects = new Map((snapshot.subjects || []).map((s) => [s.id, s]));
-  const descriptiveMode = isEarlyYearsClass(snapshot.class?.name || "") && (snapshot.scores || []).some(s => Object.prototype.hasOwnProperty.call(s, "descriptive_assessment"));
-  const marks = [...(snapshot.scores || [])]
-    .filter((sc) => Number.isFinite(Number(sc.total)) && Number(sc.total) >= 0 && Number(sc.total) <= 100)
+  const {data} = reportData(snapshot, true);
+  const descriptiveMode = data.descriptiveMode;
+  const marks = data.scores
+    .filter(sc => Number.isFinite(sc.total) && sc.total >= 0 && sc.total <= 100)
     .sort((x, y) =>
-      (subjects.get(x.subject_id)?.display_order ?? 999) -
-      (subjects.get(y.subject_id)?.display_order ?? 999),
+      (subjects.get(x.subjectId)?.display_order ?? 999) -
+      (subjects.get(y.subjectId)?.display_order ?? 999),
     )
-    .map((s) => ({
-      id: s.subject_id,
-      name: subjects.get(s.subject_id)?.name || "Subject (historic)",
-      descriptiveAssessment: descriptiveMode ? earlyYearsRemark(s.descriptive_assessment) : undefined,
-      score: Number(s.total),
-      grade: s.grade || getGrade(Number(s.total)).grade,
+    .map(sc => ({
+      id: sc.subjectId,
+      name: subjects.get(sc.subjectId)?.name || "Subject (historic)",
+      descriptiveAssessment: sc.descriptiveAssessment,
+      score: sc.total,
+      grade: sc.grade,
     }));
 
   const total = !descriptiveMode && marks.length
@@ -64,19 +72,13 @@ export function summarizeAcademicTerm(a: ArchivedAcademicTerm): AcademicTermSumm
     : null;
   const average = total === null ? null : Math.round((total / marks.length) * 10) / 10;
 
-  const ranked = (snapshot.class_students || []).flatMap((student) => {
-    const scores = (snapshot.class_scores || []).filter((x) => x.student_id === student.id);
-    if (!scores.length) return [];
-    const mean = scores.reduce((sum, s) => sum + Number(s.total), 0) / scores.length;
-    return [{ studentId: student.id, total: Math.round(mean * 10) / 10 }];
-  });
-  const position = !descriptiveMode && marks.length ? computePositions(ranked).get(a.student_id) ?? null : null;
+  const position = data.overallPosition ?? null;
   const att = snapshot.attendance;
   return {
     archive: a, academicYear: a.academic_year, term: a.term,
     className: snapshot.class?.name || "Class not recorded",
     subjects: marks, total, average, descriptiveMode,
-    grade: average === null ? "—" : getGrade(average).grade,
+    grade: average === null ? "—" : data.overallGrade,
     position,
     attendance: att ? { daysPresent: Number(att.days_present), totalDays: Number(att.total_days) } : null,
   };

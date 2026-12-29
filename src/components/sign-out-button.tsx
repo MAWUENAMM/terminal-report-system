@@ -10,7 +10,7 @@ export function SignOutButton() {
       onClick={async () => {
         setBusy(true);
         await browserClient().auth.signOut();
-        window.location.assign("/login");
+        window.location.replace("/login");
       }}
     >
       {busy ? "Signing out…" : "Sign out"}

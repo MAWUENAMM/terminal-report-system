@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { configured, setupMessage } from "@/lib/supabase/config";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -22,7 +23,7 @@ export default function LoginForm({
   errorCode?: string;
   updated: boolean;
 }) {
-  const error = !errorCode
+  const error = !configured ? setupMessage : !errorCode
     ? ""
     : errorCode === "inactive"
       ? "This account is inactive. Contact your school administrator."
@@ -188,7 +189,7 @@ export default function LoginForm({
 
               <button
                 type="submit"
-                disabled={pending}
+                disabled={pending || !configured}
                 className="btn-primary mt-6 w-full"
               >
                 {pending ? "Signing in…" : "Sign in"}

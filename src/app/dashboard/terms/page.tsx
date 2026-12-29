@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { classAssessment } from "@/lib/class-sheets";
+import { currentSnapshot, reportStatus } from "@/lib/reporting";
 import { useWorkspace } from "@/components/workspace";
 import { PageHeader, Field, Modal, Restricted } from "@/components/ui";
 import { browserClient } from "@/lib/supabase/client";
@@ -14,6 +16,11 @@ export default function Terms() {
   const [confirmReopen, setConfirmReopen] = useState("");
   if (!isLeader(w.profile.role)) return <Restricted />;
   const open = w.terms.find((t) => t.status === "OPEN");
+  const incomplete = open && w.classes.reduce((count, group) => {
+    const assessment = classAssessment(w, group);
+    return count + assessment.roster.filter(student =>
+      reportStatus(currentSnapshot(w, student, assessment)).key !== "ready").length;
+  }, 0);
   const ordered = [...w.terms].sort(
     (a, b) => b.academic_year.localeCompare(a.academic_year) || b.term - a.term,
   );
@@ -56,6 +63,9 @@ export default function Terms() {
                   ? ` This closure will save report version ${open.archive_revision + 1}; all earlier versions remain available.`
                   : " Check the reports before closing."}
               </p>
+              {!!incomplete && <p role="alert" className="text-amber-800">
+                {incomplete} incomplete reports. Review missing scores, attendance and remarks before closing.
+              </p>}
               <Field label="Type CLOSE to confirm">
                 <input
                   className="field"

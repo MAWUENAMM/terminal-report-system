@@ -10,7 +10,7 @@ const source = readFileSync(
   "utf8",
 );
 const compiled = ts.transpileModule(
-  source.replace(/^import .*createClient.*;\n/m, ""),
+  source.replace(/^import .*createClient.*;\r?\n/m, ""),
   {
     compilerOptions: {
       target: ts.ScriptTarget.ES2022,

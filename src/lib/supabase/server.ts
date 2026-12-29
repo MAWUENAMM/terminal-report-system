@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { supabaseKey, supabaseUrl } from "./config";
+import { configured, setupMessage, supabaseKey, supabaseUrl } from "./config";
 export async function serverClient() {
+  if (!configured) throw new Error(setupMessage);
   const jar = await cookies();
   return createServerClient(supabaseUrl, supabaseKey, {
     cookies: {

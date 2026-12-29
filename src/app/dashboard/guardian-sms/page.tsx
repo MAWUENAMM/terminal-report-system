@@ -9,6 +9,7 @@ type Learner={id:string;admission_number:string;first_name:string;last_name:stri
 type School={id:string;name:string};
 type Choice={id:string;name:string};
 type Preview={selected_learners:number;eligible_guardians:number;missing:number;consent_needed:number;duplicates:number;segments:number;estimated_credits:number;message_preview:string;can_send?:boolean};
+type Receipt={id:string;status:string;ending:string;provider_id:string|null;started:string|null};
 type Campaign={id:string;created_at:string;sender_id:string;status:string;recipient_count:number;message_body:string};
 type CustomTestState={available:boolean;used:boolean;sender_id:string;recipient_ending:string|null;message:string;history?:{created_at:string;status:string;sender_id:string}[]};
 function parseCsv(csv:string){
@@ -58,6 +59,7 @@ export default function GuardianSms(){
   const [preview,setPreview]=useState<Preview|null>(null);
   const sendKeyRef=useRef<string|null>(null);
   const [sendSummary,setSendSummary]=useState("");
+  const [review,setReview]=useState<{campaign:string;receipts:Receipt[]}|null>(null);
   const [history,setHistory]=useState<Campaign[]>([]);
   const [sendingConfirm,setSendingConfirm]=useState(false);
   const [customTest,setCustomTest]=useState<CustomTestState|null>(null);
@@ -83,7 +85,7 @@ export default function GuardianSms(){
   },[schoolId]);
   const refresh=useCallback(async()=>{
     if(!permitted)return;
-    setLoading(true);setError("");
+    setLoading(true);setError("");setReview(null);
     try{
       const [data,h]=await Promise.all([call("contacts"),call("campaigns")]);
       setLearners(data.learners||[]);setClasses(data.classes||[]);
@@ -169,19 +171,43 @@ export default function GuardianSms(){
       let result=await call("send_now",{...audience(),message,sender_id:sender,request_key:requestKey});
       const campaign=String(result.campaign_id||"");
       if(!campaign)throw Error("Sending result could not be verified.");
-      let batches=0;
-      while(Number(result.remaining||0)>0&&batches<49){
+      for(let batches=1;result.remaining>0&&!result.review&&batches<50;batches++){
+        if(result.mode!=="BATCH_SUBMITTED" || !(result.submitted+result.failed+result.unknown>0))break;
+        const previous=result.remaining;
         result=await call("send",{campaign_id:campaign});
-        batches++;
+        if(result.remaining>=previous)break;
       }
-      const note=Number(result.remaining||0)>0?
-        "Some messages are still queued. Check Message History.":
-        "SMS processed. Check Message History for provider acceptance and delivery.";
+      const note=result.review||result.remaining>0?
+        "Sending paused. Review the recipients in Message history before continuing.":
+        "SMS processed. Check Message history for provider acceptance and delivery.";
       setSendSummary(note);setNotice(note);setPreview(null);sendKeyRef.current=null;
       await refresh();
     }catch(e){
+      setPreview(null);
+      await refresh();
       setError((e instanceof Error?e.message:"SMS status uncertain")+
         " Check Message History first; do not resend until you know the outcome.");
+    }finally{setBusy(false);}
+  }
+  async function inspect(c:Campaign){
+    setBusy(true);setReview(null);setError("");
+    try{
+      const result=await call("reconcile",{campaign_id:c.id});
+      if(result.recipients?.length!==c.recipient_count)throw Error("Incomplete history. Refresh records.");
+      setReview({campaign:c.id,receipts:result.recipients});
+    }catch(e){setError(e instanceof Error?e.message:"Cannot verify recipients");}
+    finally{setBusy(false);}
+  }
+  async function resume(c:Campaign){
+    if(busy||review?.campaign!==c.id||!window.confirm("Have you checked the provider records? Send up to ten queued messages only?"))return;
+    setBusy(true);setReview(null);setError("");setNotice("");
+    try{
+      await call("send",{campaign_id:c.id,reviewed:true});
+      await refresh();
+      await inspect(c);
+    }catch(e){
+      await refresh();
+      setError(e instanceof Error?e.message:"Check provider records before continuing.");
     }finally{setBusy(false);}
   }
   async function importFile(file:File){
@@ -398,7 +424,19 @@ export default function GuardianSms(){
         <tr><th>Date</th><th>Sender</th><th>Guardians</th><th>Status</th><th>Message</th></tr>
       </thead><tbody>{history.map(c=><tr key={c.id}>
         <td>{new Date(c.created_at).toLocaleString("en-GB")}</td>
-        <td>{c.sender_id}</td><td>{c.recipient_count}</td><td>{c.status}</td>
+        <td>{c.sender_id}</td><td>{c.recipient_count}</td><td>{c.status}
+          <button className="btn-secondary ml-2" disabled={busy||loading} onClick={()=>void inspect(c)}>Review recipients</button>
+          {review?.campaign===c.id&&<div className="mt-2 min-w-72 whitespace-normal">
+            {["QUEUED","PROCESSING","UNKNOWN","SUBMITTED","DELIVERED","FAILED"].map(status=>
+              <p key={status}>{status} · {review.receipts.filter(r=>r.status===status).length}</p>)}
+            <p className="my-2">Check processing and unknown outcomes with the provider. These recipients will never be retried here.</p>
+            <ul className="max-h-44 overflow-auto">{review.receipts.map(r=><li key={r.id}>
+              ••••{r.ending} · {r.status} {r.provider_id} {r.started&&new Date(r.started).toLocaleString("en-GB")}
+            </li>)}</ul>
+            {review.receipts.some(r=>r.status==="QUEUED")&&
+              <button className="btn-secondary" disabled={busy||loading} onClick={()=>void resume(c)}>Continue queued only</button>}
+          </div>}
+        </td>
         <td className="max-w-xs truncate">{c.message_body}</td>
       </tr>)}</tbody></table>{!history.length&&<p className="p-3 text-sm text-muted">No custom messages yet.</p>}</div>
     </section>
